@@ -31,8 +31,9 @@ graph TD
 4. **Jetpack Compose UI**: A fully simulated Teenage Engineering TX-6 mixing panel.
 5. **DataStore**: Simple, modern persistence using Preferences DataStore to save/restore:
    - Slider gains (5 floats in dB, range: -15.0 to +15.0)
-   - Play/Pause state
-   - Active preset index (-1 for custom, 0-4 for presets)
+   - Play/pause state
+   - Active preset index (-1 for Custom, 0-4 for presets)
+
 
 ---
 
@@ -97,33 +98,36 @@ The entire visual canvas will capture the physical design language of Teenage En
 
 ```
 +-----------------------------------------------------------+
-|  TX-NOISE                                  [||||||||]     |
-|                                            [||||||||]     |
-|  PRESET: PINK                              OLED DISP.     |
-|                                            (200x100)      |
+  TX-NOISE                                  [||||||||]     |
+                                            [||||||||]     |
+  PRESET: PINK                              OLED DISP.     |
+                                            (200x100)      |
 +-----------------------------------------------------------+
-|                                                           |
-|  [WHITE]   [PINK]   [BROWN]   [BLUE]   [GREY]             |
-|  Preset Buttons (Depressable, mechanical tactile vibe)    |
-|                                                           |
+  SPECTRUM DISPLAY                            (200x100)     |
+  (Visual representation of filter effect)                   |
 +-----------------------------------------------------------+
-|  FADERS                                                   |
-|    | |      | |      | |      | |      | |                |
-|    | |      | |      | |      | |      | |    Recessed    |
-|    |0|      |0|      |0|      |0|      |0|--  Tracks      |
-|    | |      | |      | |      | |      | |                |
-|    | |      | |      | |      | |      | |                |
-|                                                           |
-|   60Hz    230Hz    910Hz     4kHz    14kHz                |
+                                                           |
+  [WHITE]   [PINK]   [BROWN]   [BLUE]   [GREY]             |
+  Preset Buttons (Depressable, mechanical tactile vibe)    |
+                                                           |
 +-----------------------------------------------------------+
-|                                                           |
-|                      (( START/STOP ))                     |
-|                   Circular Glowing Toggle                 |
-|                                                           |
+  FADERS                                                   |
+    | |      | |      | |      | |      | |                |
+    | |      | |      | |      | |      | |    Recessed    |
+    |0|      |0|      |0|      |0|      |0|--  Tracks      |
+    | |      | |      | |      | |      | |                |
+    | |      | |      | |      | |      | |                |
+                                                           |
+   60Hz    230Hz    910Hz     4kHz    14kHz                |
++-----------------------------------------------------------+
+                                                                   |
+                      (( START/STOP ))                     |
+                   Circular Glowing Toggle                 |
+                                                           |
 +-----------------------------------------------------------+
 ```
 
-### 3.1 Simulated OLED Display
+### 3.1 Simulated OLED Display (Status)
 - **Layout**: Positioned at the top of the interface, spanning the full width.
 - **Canvas Resolution**: $200 \times 100$ virtual pixels. 
 - **Styling**: Sleek monochrome dark blue/black background with high-contrast sharp white/cyan glowing pixels.
@@ -131,18 +135,31 @@ The entire visual canvas will capture the physical design language of Teenage En
   - **Text**: Custom monospaced pixel fonts displaying the active preset name and a running clock (e.g. `TIME: 02:41`).
   - **Visualizer**: A pixelated waveform oscilloscope or rolling frequency bars reflecting the processed audio signal in real time.
 
-### 3.2 Dynamic Sliders (Faders)
+### 3.2 Spectrum Display (Filter Effect)
+- **Layout**: A second simulated OLED display, $200 	imes 100$ virtual pixels, positioned directly below the Status OLED display.
+- **Canvas Resolution**: $200 	imes 100$ virtual pixels.
+- **Content**: A cartesian plot showing the cumulative effect of all configured filters.
+- **Axes**:
+    - **X-axis**: Logarithmic scale from $0	ext{ Hz}$ to $15	ext{ kHz}$.
+    - **Y-axis**: Represents the cumulative gain/attenuation at each frequency.
+- **Visual Style**:
+    - **Type**: A continuous line plot quantized to the virtual pixel grid.
+    - **Rendering**: For each column of pixels, a single pixel is asserted to represent the truncated value of the attenuation curve at that X-coordinate.
+    - **Smoothing**: No smoothing is applied to maintain a sharp, quantized, pixelated aesthetic.
+- **Interaction**: Non-interactive; purely informational.
+
+### 3.3 Dynamic Sliders (Faders)
 - **Visuals**: Recessed dark-grey tracks with heavy inner drop shadows to make them feel carved out of the aluminum metal sheet. The knob cap will be rendered as a cylindrical silver fader with horizontal knurling.
 - **Tick Marks**: A crisp, thin line at the **$0\text{ dB}$ center point**, labeled clearly with `0 dB` on the side.
 - **Haptic Detent**: Utilizes Android's `Vibrator` or `PerformHapticFeedback` to trigger a subtle tick vibration the microsecond the fader crosses the $0\text{ dB}$ center line, simulating a physical center detent.
 - **Animation**: When a preset button is tapped, faders animate rapidly to their target values using Compose's `animateFloatAsState` (approx. $300\text{ ms}$ duration with `FastOutSlowInEasing`).
 
-### 3.3 Preset Selection Buttons
+### 3.4 Preset Selection Buttons
 - **Physical Feel**: Styled as rectangular aluminum buttons with distinct dark bevel borders.
 - **Depression Animation**: Pressing a button scales it down slightly ($0.95\times$) and shifts its inner gradient shadow to mimic real physical displacement.
 - **Orange Accents**: Active preset buttons light up with a sharp, premium orange LED dot adjacent to their text.
 
-### 3.4 Start/Stop Toggle Button
+### 3.5 Start/Stop Toggle Button
 - **Aesthetic**: Styled exactly like the round orange silicon buttons on the TX-6.
 - **Active State**: When turned "On", the button emits an orange radial outer glow, and its physical state is visibly depressed. When "Off", the button appears raised with a subtle top-lighting edge highlights.
 
@@ -160,7 +177,8 @@ The entire visual canvas will capture the physical design language of Teenage En
 - [ ] **State & Storage**:
   - `AudioSettingsRepository.kt` (DataStore save/load of gains, preset, and playback state).
 - [ ] **UI Layer**:
-  - `OledDisplayView.kt` (Monochrome canvas rendering at 200x100 virtual pixels, draws pixel text and visualizer).
-  - `FaderView.kt` (Custom canvas fader with 3D shadows, metallic gradient knobs, and haptic center feedback).
-  - `PresetButtonRow.kt` (Mechanical depressable buttons with orange LED indicator dots).
-  - `PowerToggleButton.kt` (Teenage Engineering style tactile glowing circular button).
+  - `OledDisplayView.kt` (Monochrome canvas rendering at 200x100 virtual pixels, draws pixel text and visualizer)
+  - `SpectrumDisplayView.kt` (New: Monochrome canvas rendering for the filter spectrum effect)
+  - `FaderView.kt` (Custom canvas fader with 3D shadows, metallic gradient knobs, and haptic center feedback)
+  - `PresetButtonRow.kt` (Mechanical depressable buttons with orange LED indicator dots)
+  - `PowerToggleButton.kt` (Teenage Engineering style tactile glowing circular button)

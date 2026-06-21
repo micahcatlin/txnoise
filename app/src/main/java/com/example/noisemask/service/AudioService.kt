@@ -116,20 +116,27 @@ class AudioService : Service() {
      * Sets the playback active or inactive.
      */
     fun setPlaybackActive(active: Boolean) {
-        if (isPlayingActive == active) return
-        isPlayingActive = active
-        _isPlaying.value = active
+        try {
+            if (isPlayingActive == active) return
+            isPlayingActive = active
+            _isPlaying.value = active
 
-        if (active) {
-            startPlayback()
-            val presetName = getActivePresetName()
-            val notification = notificationHelper.buildNotification(true, presetName)
-            startForeground(NotificationHelper.NOTIFICATION_ID, notification)
-        } else {
-            stopPlayback()
-            val presetName = getActivePresetName()
-            notificationHelper.updateNotification(false, presetName)
-            stopForeground(STOP_FOREGROUND_DETACH)
+            if (active) {
+                startPlayback()
+                val presetName = getActivePresetName()
+                val notification = notificationHelper.buildNotification(true, presetName)
+                startForeground(NotificationHelper.NOTIFICATION_ID, notification)
+            } else {
+                stopPlayback()
+                val presetName = getActivePresetName()
+                notificationHelper.updateNotification(false, presetName)
+                stopForeground(STOP_FOREGROUND_DETACH)
+            }
+        } catch (e: Exception) {
+            println("AUDIO_SERVICE_ERROR: ${e.message}")
+            e.printStackTrace()
+            isPlayingActive = false
+            _isPlaying.value = false
         }
     }
 
@@ -260,8 +267,6 @@ class AudioService : Service() {
     }
 
     private fun stopPlayback() {
-        isPlayingActive = false
-        _isPlaying.value = false
         _audioLevel.value = 0f
 
         playbackThread?.join(500)

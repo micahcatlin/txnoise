@@ -37,6 +37,17 @@ android {
         excludes += "/META-INF/{AL2.0,LGPL2.1}"
       }
     }
+    
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all { test ->
+                test.testLogging {
+                    events("passed", "skipped", "failed", "standardOut", "standardError")
+                }
+            }
+        }
+    }
 }
 
 kotlin {
@@ -47,6 +58,7 @@ dependencies {
   val composeBom = platform(libs.androidx.compose.bom)
   implementation(composeBom)
   androidTestImplementation(composeBom)
+  testImplementation(composeBom)
 
   // Core Android dependencies
   implementation(libs.androidx.core.ktx)
@@ -70,6 +82,11 @@ dependencies {
   // Local tests: jUnit, coroutines, Android runner
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
+  testImplementation("org.robolectric:robolectric:4.12.1")
+  testImplementation(libs.androidx.compose.ui.test.junit4)
+  testImplementation(libs.androidx.compose.ui.test.manifest)
+  testImplementation(libs.androidx.test.ext.junit)
+  testImplementation(libs.androidx.test.core)
 
   // Instrumented tests: jUnit rules and runners
   androidTestImplementation(libs.androidx.test.core)
@@ -88,4 +105,3 @@ dependencies {
   // Media Controls (MediaStyle Notification)
   implementation(libs.androidx.media)
 }
-\n  testImplementation("org.robolectric:robolectric:4.12.1")\n  testImplementation(libs.androidx.compose.ui.test.junit4)\n  testImplementation(libs.androidx.compose.ui.test.manifest)\n

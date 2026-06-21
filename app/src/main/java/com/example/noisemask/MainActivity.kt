@@ -34,7 +34,8 @@ import com.example.noisemask.service.NotificationHelper
 import com.example.noisemask.theme.NoiseMaskTheme
 import com.example.noisemask.ui.FaderView
 import com.example.noisemask.ui.OledDisplayView
-import com.example.noisemask.ui.PowerToggleButton
+import com.example.noisemask.ui.PlayButton
+import com.example.noisemask.ui.StopButton
 import com.example.noisemask.ui.PresetButtonRow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -73,7 +74,7 @@ class MainActivity : ComponentActivity() {
                 }
                 
                 // 3. Restore play/pause state
-                boundService.setPlaybackActive(savedSettings.isPlaying)
+                    boundService.setPlaybackActive(savedSettings.isPlaying)
             }
         }
 
@@ -246,17 +247,29 @@ fun MixerConsoleScreen(
 
         Spacer(modifier = Modifier.weight(1.0f))
 
-        // Large physical circular Orange silicon toggle button
-        PowerToggleButton(
-            isPlaying = isPlaying,
-            onToggle = {
-                service.togglePlayback()
-                // Persist new state
-                coroutineScope.launch {
-                    repository.savePlaybackState(service.isPlaying.value)
+        // Transport Controls Row (TP-7 Style)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp, start = 16.dp, end = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            StopButton(
+                isPlaying = isPlaying,
+                onClick = {
+                    service.setPlaybackActive(false)
+                    coroutineScope.launch { repository.savePlaybackState(false) }
                 }
-            },
-            modifier = Modifier.padding(bottom = 8.dp)
-        )
+            )
+
+            PlayButton(
+                isPlaying = isPlaying,
+                onClick = {
+                    service.setPlaybackActive(true)
+                    coroutineScope.launch { repository.savePlaybackState(true) }
+                }
+            )
+        }
     }
 }

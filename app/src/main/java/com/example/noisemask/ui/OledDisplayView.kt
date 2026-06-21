@@ -12,6 +12,9 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlin.random.Random
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+
 /**
  * Renders an onscreen simulation of a retro monochrome OLED display with a virtual
  * resolution of 200x100 pixels. Displays pixelated text and a real-time reactive waveform oscilloscope.
@@ -23,6 +26,7 @@ fun OledDisplayView(
     audioLevel: Float, // Current RMS level, range [0.0, 1.0]
     modifier: Modifier = Modifier
 ) {
+    val statusText = if (isPlaying) "STATE: RUNNING" else "STATE: STANDBY"
     // Retain a running pixel history of the waveform for the visualizer
     val waveformPoints = remember { mutableStateListOf<Float>().apply {
         // Initialize with zeroes
@@ -69,6 +73,9 @@ fun OledDisplayView(
         modifier = modifier
             .fillMaxWidth()
             .height(110.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = statusText
+            }
     ) {
         val w = size.width
         val h = size.height
@@ -113,7 +120,6 @@ fun OledDisplayView(
         // Telemetry block
         drawPixelText("PRESET: ${presetName.uppercase()}", 10, 32, pxSize, oledGlowColor)
         
-        val statusText = if (isPlaying) "STATE: RUNNING" else "STATE: STANDBY"
         drawPixelText(statusText, 10, 48, pxSize, if (isPlaying) Color(0xFFFF5200) else oledDimGlowColor)
         
 //        drawPixelText("RATE: 44.1KHZ", 10, 64, pxSize, oledDimGlowColor)
