@@ -37,44 +37,35 @@ import com.example.noisemask.ui.OledDisplayView
 import com.example.noisemask.ui.PlayButton
 import com.example.noisemask.ui.StopButton
 import com.example.noisemask.ui.PresetButtonRow
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * Main entrance activity. Binds to the background AudioService, restores persistent user configuration,
- * requests necessary permissions, and renders the high-end Teenage Engineering TX-6 themed dashboard.
+ * Main entrance activity.
  */
 class MainActivity : ComponentActivity() {
 
     private lateinit var settingsRepository: AudioSettingsRepository
     private var audioService: AudioService? = null
     private var isBound = false
-
-    // State flows from Service collected as Compose State
     private val isServiceBound = mutableStateOf(false)
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             val binder = service as AudioService.LocalBinder
-            val boundService = binder.getService()
-            audioService = boundService
+            audioService = binder.getService()
             isBound = true
             isServiceBound.value = true
 
-            // Restore the saved user configuration from DataStore on startup
             lifecycleScope.launch {
                 val savedSettings = settingsRepository.audioSettingsFlow.first()
-                
-                // 1. Restore preset configuration
-                boundService.applyPreset(savedSettings.activePreset, saveToState = false)
-                
-                // 2. Restore individual fine-tuned gains if user had moved them
+                audioService?.applyPreset(savedSettings.activePreset, saveToState = false)
                 for (i in 0 until 5) {
-                    boundService.updateFader(i, savedSettings.faderGains[i])
+                    audioService?.updateFader(i, savedSettings.faderGains[i])
                 }
-                
-                // 3. Restore play/pause state
-                    boundService.setPlaybackActive(savedSettings.isPlaying)
+                audioService?.setPlaybackActive(savedSettings.isPlaying)
             }
         }
 
@@ -85,7 +76,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // Permission launcher for Android 13+ background notifications
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { _ -> }
@@ -93,22 +83,17 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-
         settingsRepository = AudioSettingsRepository(this)
-
-        // Start and Bind to Foreground Audio Service
         val serviceIntent = Intent(this, AudioService::class.java)
         startService(serviceIntent)
         bindService(serviceIntent, serviceConnection, Context.BIND_AUTO_CREATE)
-
-        // Notification Permission Check for Android 13 (API 33) and above
         checkNotificationPermission()
 
         setContent {
             NoiseMaskTheme {
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
-                    containerColor = Color(0xFF0A0A0B) // Ultra premium dark gray background frame
+                    containerColor = Color(0xFF0A0A0B)
                 ) { innerPadding ->
                     Box(
                         contentAlignment = Alignment.Center,
@@ -130,11 +115,7 @@ class MainActivity : ComponentActivity() {
 
     private fun checkNotificationPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(
-                    this,
-                    Manifest.permission.POST_NOTIFICATIONS
-                ) != PackageManager.PERMISSION_GRANTED
-            ) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 requestPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
@@ -149,94 +130,72 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/**
- * The physical aluminum TX-6 board UI layout.
- */
 @Composable
 fun MixerConsoleScreen(
     service: AudioService,
     repository: AudioSettingsRepository
 ) {
     val coroutineScope = rememberCoroutineScope()
+    var persistenceJob by remember { mutableStateOf<Job?>(null) }
 
-    // 1. Collect all real-time flows from our background service
     val isPlaying by service.isPlaying.collectAsState()
     val activePresetIndex by service.activePreset.collectAsState()
     val faderGains by service.faderGains.collectAsState()
     val audioLevel by service.audioLevel.collectAsState()
 
-    val presetNames = remember { arrayOf("White", "Pink", "Brown", "Blue", "Grey") }
     val activePresetName = remember(activePresetIndex) {
-        if (activePresetIndex in presetNames.indices) presetNames[activePresetIndex] else "Custom"
+        if (activePresetIndex in 0..4) arrayOf("White", "Pink", "Brown", "Blue", "Grey")[activePresetIndex] else "Custom"
     }
 
-    // 2. Main Premium sandblasted aluminum console layout
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .fillMaxHeight()
-            .widthIn(max = 380.dp) // Keeps proportions beautiful on wider tablets
+            .widthIn(max = 380.dp)
             .padding(16.dp)
             .shadow(12.dp, shape = RoundedCornerShape(16.dp), clip = false)
             .clip(RoundedCornerShape(16.dp))
-            .background(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xFFE5E5EA), // Light silver
-                        Color(0xFFC7C7CC), // Anodized anodized aluminum
-                        Color(0xFFAEAEB2)  // Matte darker edge
-                    )
-                )
-            )
-            .border(
-                width = 1.5.dp,
-                color = Color(0xFFFFFFFF).copy(alpha = 0.4f),
-                shape = RoundedCornerShape(16.dp)
-            )
+            .background(Brush.verticalGradient(listOf(Color(0xFFE5E5EA), Color(0xFFC7C7CC), Color(0xFFAEAEB2))))
+            .border(1.5.dp, Color(0xFFFFFFFF).copy(alpha = 0.4f), RoundedCornerShape(16.dp))
             .padding(16.dp)
     ) {
-        // OLED Screen section (Span full width)
-        OledDisplayView(
-            isPlaying = isPlaying,
-            presetName = activePresetName,
-            audioLevel = audioLevel,
-            modifier = Modifier
-                .shadow(4.dp, RoundedCornerShape(8.dp))
-                .clip(RoundedCornerShape(8.dp))
-                .border(2.dp, Color(0xFF3A3A3C), RoundedCornerShape(8.dp))
+        OledDisplayView(isPlaying, activePresetName, audioLevel, modifier = Modifier.shadow(4.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).border(2.dp, Color(0xFF3A3A3C), RoundedCornerShape(8.dp)))
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        com.example.noisemask.ui.SpectrumDisplayView(
+            filters = service.audioGraph.filters,
+            faderGains = faderGains,
+            modifier = Modifier.height(100.dp).fillMaxWidth().shadow(4.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).background(Color.Black).border(2.dp, Color(0xFF3A3A3C), RoundedCornerShape(8.dp)).padding(4.dp)
         )
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Preset Button Row
-        PresetButtonRow(
-            activePresetIndex = activePresetIndex,
-            onPresetSelected = { index ->
-                service.applyPreset(index)
-                // Persist selection
-                coroutineScope.launch {
-                    repository.saveActivePreset(index)
-                    repository.saveFaderGains(service.faderGains.value)
-                }
+        PresetButtonRow(activePresetIndex = activePresetIndex, onPresetSelected = { index ->
+            service.applyPreset(index)
+            coroutineScope.launch {
+                repository.saveActivePreset(index)
+                repository.saveFaderGains(service.faderGains.value)
             }
-        )
+        })
 
         Spacer(modifier = Modifier.weight(1f))
 
-        // Equalizer Sliders Area
-        Row(
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
             val faderLabels = listOf("60Hz", "230Hz", "910Hz", "4kHz", "14kHz")
             for (i in 0 until 5) {
+                // Use a local State to allow immediate local UI feedback during drag
+                var localGain by remember(faderGains[i]) { mutableStateOf(faderGains[i]) }
+                
                 FaderView(
                     label = faderLabels[i],
-                    value = faderGains[i],
+                    value = localGain,
                     onValueChange = { newValue ->
+                        localGain = newValue
                         service.updateFader(i, newValue)
-                        // Persist custom adjustments
-                        coroutineScope.launch {
+                        persistenceJob?.cancel()
+                        persistenceJob = coroutineScope.launch {
+                            delay(200L)
                             repository.saveFaderGains(service.faderGains.value)
                             repository.saveActivePreset(service.activePreset.value)
                         }
@@ -247,29 +206,9 @@ fun MixerConsoleScreen(
 
         Spacer(modifier = Modifier.weight(1.0f))
 
-        // Transport Controls Row (TP-7 Style)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 8.dp, start = 16.dp, end = 16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            StopButton(
-                isPlaying = isPlaying,
-                onClick = {
-                    service.setPlaybackActive(false)
-                    coroutineScope.launch { repository.savePlaybackState(false) }
-                }
-            )
-
-            PlayButton(
-                isPlaying = isPlaying,
-                onClick = {
-                    service.setPlaybackActive(true)
-                    coroutineScope.launch { repository.savePlaybackState(true) }
-                }
-            )
+        Row(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp, start = 16.dp, end = 16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            StopButton(isPlaying = isPlaying, onClick = { service.setPlaybackActive(false); coroutineScope.launch { repository.savePlaybackState(false) } })
+            PlayButton(isPlaying = isPlaying, onClick = { service.setPlaybackActive(true); coroutineScope.launch { repository.savePlaybackState(true) } })
         }
     }
 }

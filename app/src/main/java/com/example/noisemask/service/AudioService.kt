@@ -29,7 +29,7 @@ class AudioService : Service() {
     private val serviceScope = CoroutineScope(Dispatchers.Main + serviceJob)
 
     private lateinit var notificationHelper: NotificationHelper
-    private lateinit var audioGraph: AudioGraph
+    val audioGraph: AudioGraph by lazy { AudioGraph(sampleRate.toDouble()) }
 
     // Playback Thread & AudioTrack variables
     private var playbackThread: Thread? = null
@@ -77,7 +77,7 @@ class AudioService : Service() {
         Log.d("AudioService", "onCreate called")
         
         notificationHelper = NotificationHelper(this)
-        audioGraph = AudioGraph(sampleRate.toDouble())
+        // audioGraph is now lazy-initialized
         
         // Ensure white noise texture is pre-generated
         NoiseGenerator.initialize()

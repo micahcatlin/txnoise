@@ -22,11 +22,16 @@ class BiquadFilter(
     }
 
     // Coeffs (normalized by a0)
-    private var b0 = 0.0
-    private var b1 = 0.0
-    private var b2 = 0.0
-    private var a1 = 0.0
-    private var a2 = 0.0
+    var b0 = 0.0
+        private set
+    var b1 = 0.0
+        private set
+    var b2 = 0.0
+        private set
+    var a1 = 0.0
+        private set
+    var a2 = 0.0
+        private set
 
     // Delay state history
     private var x1 = 0.0
