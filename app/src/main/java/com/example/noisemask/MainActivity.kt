@@ -182,9 +182,8 @@ fun MixerConsoleScreen(
         Spacer(modifier = Modifier.weight(1f))
 
         Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
-            val faderLabels = listOf("60Hz", "230Hz", "910Hz", "4kHz", "14kHz")
-            for (i in 0 until 5) {
-                // Use a local State to allow immediate local UI feedback during drag
+            val faderLabels = listOf("60Hz", "150Hz", "400Hz", "1kHz", "2.5kHz", "6kHz", "14kHz")
+            for (i in 0 until 7) {
                 var localGain by remember(faderGains[i]) { mutableStateOf(faderGains[i]) }
                 
                 FaderView(

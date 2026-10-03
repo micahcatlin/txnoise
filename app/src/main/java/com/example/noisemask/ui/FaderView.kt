@@ -30,9 +30,9 @@ fun FaderView(
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier.width(64.dp)
+        modifier = modifier.width(32.dp)
     ) {
-        Text(text = label, fontSize = 11.sp, color = Color(0xFF8E8E93), modifier = Modifier.padding(bottom = 8.dp))
+        Text(text = label, fontSize = 8.sp, color = Color(0xFF8E8E93), modifier = Modifier.padding(bottom = 8.dp))
 
         Box(
             modifier = Modifier
@@ -42,18 +42,11 @@ fun FaderView(
                     detectDragGestures(
                         onDrag = { change, _ ->
                             change.consume()
-                            
-                            // Map touch position directly to value.
-                            // The track sits within the Box, with padding.
-                            // Let's use the touch position relative to the Box.
                             val trackH = 180.dp.toPx() - 24.dp.toPx()
                             val trackTop = 12.dp.toPx()
-                            
-                            // Calculate where in the track this touch is (0 to 1)
                             val relativeY = (change.position.y - trackTop).coerceIn(0f, trackH)
                             val normalizedPosition = 1.0f - (relativeY / trackH)
                             
-                            // Map 0..1 to -15..15 dB
                             val newValue = (normalizedPosition * 30.0f) - 15.0f
                             onValueChange(newValue)
                         }
@@ -88,11 +81,15 @@ fun FaderView(
                 drawRoundRect(Color(0xFF0A0A0B).copy(alpha = 0.5f), Offset(handleLeft, handleTop + 4f), Size(handleW, handleH), CornerRadius(4.dp.toPx()))
                 drawRoundRect(Brush.horizontalGradient(listOf(Color(0xFFE5E5EA), Color(0xFFD1D1D6), Color(0xFFF2F2F7), Color(0xFFC7C7CC), Color(0xFFAEAEB2)), handleLeft, handleLeft + handleW), Offset(handleLeft, handleTop), Size(handleW, handleH), CornerRadius(4.dp.toPx()))
                 
+                for (r in 1..5) {
+                    val ridgeY = handleTop + (handleH / 6 * r)
+                    drawLine(Color(0xFF3A3A3C).copy(alpha = 0.3f), Offset(handleLeft + 2.dp.toPx(), ridgeY), Offset(handleLeft + handleW - 2.dp.toPx(), ridgeY), 1.dp.toPx())
+                }
                 drawCircle(Color(0xFFFF5200), 2.dp.toPx(), Offset(w / 2, handleTop + handleH / 2))
             }
         }
 
         val dbValueText = if (value >= 0.0f) "+${"%.1f".format(value)}" else "%.1f".format(value)
-        Text(dbValueText + " dB", fontSize = 10.sp, color = if (value == 0.0f) Color(0xFF8E8E93) else Color(0xFFFF5200), modifier = Modifier.padding(top = 4.dp))
+        Text(dbValueText, fontSize = 10.sp, color = if (value == 0.0f) Color(0xFF8E8E93) else Color(0xFFFF5200), modifier = Modifier.padding(top = 4.dp))
     }
 }

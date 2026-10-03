@@ -50,11 +50,13 @@ To optimize performance and avoid calling random number generators at 44.1 kHz o
 
 ### 2.2 5-Band Equalizer Specifications
 The bands are logarithmic octave-spaced bands.
-- **Band 1**: Low-Shelf, $f_c = 60\text{ Hz}$, $Q = 0.7071$ (Butterworth response)
-- **Band 2**: Peaking EQ, $f_c = 230\text{ Hz}$, $Q = 1.0$
-- **Band 3**: Peaking EQ, $f_c = 910\text{ Hz}$, $Q = 1.0$
-- **Band 4**: Peaking EQ, $f_c = 4.0\text{ kHz}$, $Q = 1.0$
-- **Band 5**: High-Shelf, $f_c = 14.0\text{ kHz}$, $Q = 0.7071$
+- **Band 1**: Peaking EQ, $f_c = 60\text{ Hz}$, $Q = 1.0$
+- **Band 2**: Peaking EQ, $f_c = 150\text{ Hz}$, $Q = 1.0$
+- **Band 3**: Peaking EQ, $f_c = 400\text{ Hz}$, $Q = 1.0$
+- **Band 4**: Peaking EQ, $f_c = 1\text{ kHz}$, $Q = 1.0$
+- **Band 5**: Peaking EQ, $f_c = 2.5\text{ kHz}$, $Q = 1.0$
+- **Band 6**: Peaking EQ, $f_c = 6\text{ kHz}$, $Q = 1.0$
+- **Band 7**: High-Shelf, $f_c = 14\text{ kHz}$, $Q = 0.7071$
 
 ### 2.3 Biquad Filter Equations (RBJ Formulas)
 Each filter implements a second-order IIR direct form difference equation:

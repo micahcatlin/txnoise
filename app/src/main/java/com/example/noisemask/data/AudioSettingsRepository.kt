@@ -24,6 +24,9 @@ class AudioSettingsRepository(private val context: Context) {
         private val KEY_FADER_2 = floatPreferencesKey("fader_2")
         private val KEY_FADER_3 = floatPreferencesKey("fader_3")
         private val KEY_FADER_4 = floatPreferencesKey("fader_4")
+        private val KEY_FADER_5 = floatPreferencesKey("fader_5")
+        private val KEY_FADER_6 = floatPreferencesKey("fader_46")
+
     }
 
     data class AudioSettings(
@@ -44,8 +47,10 @@ class AudioSettingsRepository(private val context: Context) {
             preferences[KEY_FADER_1] ?: 0f,
             preferences[KEY_FADER_2] ?: 0f,
             preferences[KEY_FADER_3] ?: 0f,
-            preferences[KEY_FADER_4] ?: 0f
-        )
+            preferences[KEY_FADER_4] ?: 0f,
+            preferences[KEY_FADER_5] ?: 0f,
+            preferences[KEY_FADER_6] ?: 0f
+            )
 
         AudioSettings(isPlaying, activePreset, gains)
     }
@@ -54,13 +59,15 @@ class AudioSettingsRepository(private val context: Context) {
      * Saves the active fader gains.
      */
     suspend fun saveFaderGains(gains: FloatArray) {
-        if (gains.size != 5) return
+        if (gains.size != 7) return
         context.dataStore.edit { preferences ->
             preferences[KEY_FADER_0] = gains[0]
             preferences[KEY_FADER_1] = gains[1]
             preferences[KEY_FADER_2] = gains[2]
             preferences[KEY_FADER_3] = gains[3]
             preferences[KEY_FADER_4] = gains[4]
+            preferences[KEY_FADER_5] = gains[5]
+            preferences[KEY_FADER_6] = gains[6]
         }
     }
 
