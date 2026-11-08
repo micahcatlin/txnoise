@@ -141,9 +141,13 @@ val goldensPath = "app/screenshots/goldens"
 val goldens: Directory = providers.gradleProperty("goldensDir")
     .map { rootProject.layout.projectDirectory.dir(it) }
     .getOrElse(rootProject.layout.projectDirectory.dir(goldensPath))
-// AGP writes each device's additional test output to
-// intermediates/.../<device>DebugAndroidTest/<AVD name>/; ScreenshotTour names the AVD folder.
-val managedDeviceOutput = layout.buildDirectory.dir("intermediates/managed_device_android_test_additional_output/debugAndroidTest")
+// AGP copies each device's additional test output into one of these trees, but not
+// consistently (some devices land only in outputs/, under another device's name).
+// ScreenshotTour names its folder after the emulator's AVD, which is what collect relies on.
+val managedDeviceOutput = listOf(
+    layout.buildDirectory.dir("intermediates/managed_device_android_test_additional_output"),
+    layout.buildDirectory.dir("outputs/managed_device_android_test_additional_output"),
+)
 val actualScreenshots = layout.buildDirectory.dir("screenshots/actual")
 val screenshotReport = layout.buildDirectory.dir("reports/screenshots")
 
@@ -164,7 +168,8 @@ val collectScreenshots = tasks.register<screenshots.CollectScreenshotsTask>("col
     group = "verification"
     description = "Runs ScreenshotTour on the managed devices and collects the screenshots."
     dependsOn(screenshotTestTask)
-    sourceDir.set(managedDeviceOutput)
+    sourceDirs.from(managedDeviceOutput)
+    expectedDevices.set(screenshotDevice?.let { listOf(it) } ?: screenshotDevices.keys.toList())
     actualDir.set(actualScreenshots)
     runsDir.set(rootProject.layout.projectDirectory.dir(".screenshots/runs"))
     repoDir.set(rootProject.layout.projectDirectory)

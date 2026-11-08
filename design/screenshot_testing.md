@@ -313,7 +313,7 @@ commit them in their own commit when any of these change:
 | Run is slow every time                             | Don't run `./gradlew clean` or delete the device snapshots; `cleanManagedDevices` forces a full re-create |
 | Want to watch the emulator during a run            | Add `-Pandroid.experimental.testOptions.managedDevices.emulator.showKernelLogging=true` for logs, or run `ScreenshotTour` from Android Studio on a normal AVD with a fresh install (images won't match goldens, but you can watch the steps) |
 | `java` / "Unable to locate a Java Runtime"         | Set `JAVA_HOME` as shown in §1                                         |
-| Test fails with "Permission dialog did not appear" | Open `failure.png` in `app/build/intermediates/managed_device_android_test_additional_output/debugAndroidTest/<device>DebugAndroidTest/<AVD>/`. A persistent System UI dialog means the host is overloaded; close other emulators or run one device at a time with `-PscreenshotDevice` |
+| Test fails with "Permission dialog did not appear" | Find `failure.png` under `app/build/intermediates/` or `app/build/outputs/` in a `managed_device_android_test_additional_output/.../<AVD>/` folder. A persistent System UI dialog means the host is overloaded; close other emulators or run one device at a time with `-PscreenshotDevice` |
 
 ---
 
@@ -325,16 +325,20 @@ commit them in their own commit when any of these change:
   extra. It drives the UI through Compose test tags (`preset_*`, `fader_0`…`fader_6`,
   `transport_play`, `transport_stop`) and UiAutomator for the permission dialog. It saves
   PNGs to the instrumentation's `additionalTestOutputDir`, in a folder named after the
-  emulator's AVD (`ro.boot.qemu.avd_name`). AGP copies them to
-  `app/build/intermediates/managed_device_android_test_additional_output/debugAndroidTest/<device>DebugAndroidTest/<AVD>/`.
-  AGP's own merged `outputs/` copy isn't reliable when several devices run, so
-  `collectScreenshots` reads the per-device folders and maps each AVD name back to its
-  device using the profile names in `screenshotDevices`.
+  emulator's AVD (`ro.boot.qemu.avd_name`). AGP copies them off the device into
+  `app/build/intermediates/managed_device_android_test_additional_output/` or
+  `app/build/outputs/managed_device_android_test_additional_output/`. It isn't
+  consistent about which, and sometimes files one device's output under another device's
+  name. `collectScreenshots` therefore searches both trees, identifies each device by its
+  AVD folder name (using the profile names in `screenshotDevices`), keeps the newest copy
+  of any duplicate, and **fails if a device that ran produced no screenshots**. It also
+  clears `app/build/screenshots/actual/` first, so a missing device can never be compared
+  (or accepted) using stale images from an earlier run.
 - **Slow emulators:** a freshly booted emulator, especially under load, can show "System
   UI isn't responding". The tour taps **Wait** on such dialogs
   until none has appeared for 5 seconds, before configuring demo mode and while waiting for
   the permission dialog. If the tour fails, it saves `failure.png` next to the device's
-  screenshots in the intermediates folder above.
+  screenshots in one of the folders above.
 - **Screenshot mode:** `ui/DeterministicUi.kt` holds the `LocalDeterministicUi` flag,
   the intent extra and the frozen OLED content. `OledDisplayView` reads the flag.
 - **Tasks:** `collectScreenshots` copies pulled images to `app/build/screenshots/actual/`

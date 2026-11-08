@@ -2,6 +2,7 @@ package screenshots
 
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
+import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.MapProperty
@@ -118,9 +119,12 @@ abstract class CompareScreenshotsTask : DefaultTask() {
  */
 @DisableCachingByDefault(because = "Copies files")
 abstract class CollectScreenshotsTask @Inject constructor(private val exec: ExecOperations) : DefaultTask() {
-    @get:Internal abstract val sourceDir: DirectoryProperty
+    /** Folders AGP may copy the devices' additional test output into (it isn't consistent). */
+    @get:Internal abstract val sourceDirs: ConfigurableFileCollection
     @get:Internal abstract val actualDir: DirectoryProperty
     @get:Internal abstract val runsDir: DirectoryProperty
+    /** Devices this run must produce screenshots for; collection fails if any is missing. */
+    @get:Input abstract val expectedDevices: ListProperty<String>
     @get:Internal abstract val repoDir: DirectoryProperty
     /** Managed device name -> device profile (e.g. "pixel4aApi36" -> "Pixel 4a"). */
     @get:Input abstract val deviceProfiles: MapProperty<String, String>
@@ -131,24 +135,34 @@ abstract class CollectScreenshotsTask @Inject constructor(private val exec: Exec
 
     @TaskAction
     fun collect() {
-        val source = sourceDir.get().asFile
         // ScreenshotTour writes into a folder named after the emulator's AVD, which ends with
-        // the device profile, e.g. dev36_google_apis_arm64-v8a_Pixel_4a.
+        // the device profile, e.g. dev36_google_apis_arm64-v8a_Pixel_4a. AGP's own folder names
+        // around it are unreliable, so the AVD folder is what identifies the device.
         val bySuffix = deviceProfiles.get().entries.associate { (name, profile) -> "_" + profile.replace(' ', '_') to name }
-        val byDevice = source.walkTopDown().filter { it.isScreenshotFile() }.groupBy { file ->
+        val found = sourceDirs.files.filter { it.isDirectory }
+            .flatMap { root -> root.walkTopDown().filter { it.isScreenshotFile() }.toList() }
+        val byDevice = found.groupBy { file ->
             val avd = file.parentFile.name
             bySuffix.entries.firstOrNull { avd.endsWith(it.key) }?.value
                 ?: throw GradleException("Can't tell which device produced $file (AVD folder '$avd')")
+        }.mapValues { (_, files) ->
+            // The same file can appear in more than one AGP folder; keep the newest copy.
+            files.groupBy { it.name }.values.map { copies -> copies.maxBy { it.lastModified() } }
         }
-        if (byDevice.isEmpty()) throw GradleException("The test run produced no screenshots under $source")
+
+        val missing = expectedDevices.get().filter { it !in byDevice }
+        if (missing.isNotEmpty()) {
+            throw GradleException("No screenshots were produced for ${missing.joinToString()}. Searched: ${sourceDirs.files.joinToString()}")
+        }
 
         val actual = actualDir.get().asFile
+        // Start clean so a device that didn't run can never be compared using stale images.
+        actual.deleteRecursively()
         val runId = SimpleDateFormat("yyyyMMdd-HHmmss").format(Date()) + "-" + gitRevision()
         val runDir = File(runsDir.get().asFile, runId)
 
         for ((device, files) in byDevice) {
             val dest = File(actual, device)
-            dest.deleteRecursively()
             dest.mkdirs()
             files.forEach { f ->
                 f.copyTo(File(dest, f.name), overwrite = true)
