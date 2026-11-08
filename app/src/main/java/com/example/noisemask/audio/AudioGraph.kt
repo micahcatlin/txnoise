@@ -2,7 +2,7 @@ package com.example.noisemask.audio
 
 /**
  * Manages the processing graph of biquad filters in series.
- * Chains: Noise -> Low Shelf -> Peaking 1 -> Peaking 2 -> Peaking 3 -> Peaking 4 -> Peaking 5 -> High Shelf -> Output
+ * Chains: Noise -> 7 peaking bands (60 Hz, 150 Hz, 400 Hz, 1 kHz, 2.5 kHz, 6 kHz, 14 kHz) -> Output
  */
 class AudioGraph(private val sampleRate: Double = 44100.0) {
 

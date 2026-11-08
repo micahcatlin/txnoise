@@ -12,7 +12,7 @@ val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "au
 
 /**
  * Handles persistent storage of user settings using Jetpack Preferences DataStore.
- * Saves and restores the play/pause state, active preset, and position of the 5 EQ faders.
+ * Saves and restores the play/pause state, active preset, and position of the 7 EQ faders.
  */
 class AudioSettingsRepository(private val context: Context) {
 
@@ -25,7 +25,9 @@ class AudioSettingsRepository(private val context: Context) {
         private val KEY_FADER_3 = floatPreferencesKey("fader_3")
         private val KEY_FADER_4 = floatPreferencesKey("fader_4")
         private val KEY_FADER_5 = floatPreferencesKey("fader_5")
-        private val KEY_FADER_6 = floatPreferencesKey("fader_46")
+        private val KEY_FADER_6 = floatPreferencesKey("fader_6")
+        /** Earlier builds stored band 7 under this misspelled key; read it as a fallback. */
+        private val LEGACY_KEY_FADER_6 = floatPreferencesKey("fader_46")
 
     }
 
@@ -49,7 +51,7 @@ class AudioSettingsRepository(private val context: Context) {
             preferences[KEY_FADER_3] ?: 0f,
             preferences[KEY_FADER_4] ?: 0f,
             preferences[KEY_FADER_5] ?: 0f,
-            preferences[KEY_FADER_6] ?: 0f
+            preferences[KEY_FADER_6] ?: preferences[LEGACY_KEY_FADER_6] ?: 0f
             )
 
         AudioSettings(isPlaying, activePreset, gains)
@@ -68,6 +70,7 @@ class AudioSettingsRepository(private val context: Context) {
             preferences[KEY_FADER_4] = gains[4]
             preferences[KEY_FADER_5] = gains[5]
             preferences[KEY_FADER_6] = gains[6]
+            preferences.remove(LEGACY_KEY_FADER_6)
         }
     }
 
