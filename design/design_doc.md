@@ -169,7 +169,6 @@ The entire visual canvas will capture the physical design language of Teenage En
 ### 3.3 Dynamic Sliders (Faders)
 - **Visuals**: Recessed dark-grey tracks with heavy inner drop shadows to make them feel carved out of the aluminum metal sheet. The knob cap will be rendered as a cylindrical silver fader with horizontal knurling.
 - **Tick Marks**: A crisp, thin line at the **$0\text{ dB}$ center point**, labeled clearly with `0 dB` on the side.
-- **Haptic Detent**: Utilizes Android's `Vibrator` or `PerformHapticFeedback` to trigger a subtle tick vibration the microsecond the fader crosses the $0\text{ dB}$ center line, simulating a physical center detent.
 - **Animation**: When a preset button is tapped, faders animate rapidly to their target values using Compose's `animateFloatAsState` (approx. $300\text{ ms}$ duration with `FastOutSlowInEasing`).
 
 ### 3.4 Preset Selection Buttons
@@ -197,6 +196,6 @@ The entire visual canvas will capture the physical design language of Teenage En
 - [ ] **UI Layer**:
   - `OledDisplayView.kt` (Monochrome canvas rendering at 200x100 virtual pixels, draws pixel text and visualizer)
   - `SpectrumDisplayView.kt` (New: Monochrome canvas rendering for the filter spectrum effect)
-  - `FaderView.kt` (Custom canvas fader with 3D shadows, metallic gradient knobs, and haptic center feedback)
+  - `FaderView.kt` (Custom canvas fader with 3D shadows, and metallic gradient knobs)
   - `PresetButtonRow.kt` (Mechanical depressable buttons with orange LED indicator dots)
   - `PowerToggleButton.kt` (Teenage Engineering style tactile glowing circular button)
