@@ -10,7 +10,11 @@ your settings are saved between launches.
 ## Requirements
 
 - Android Studio (current stable release) or the Android SDK command-line tools
-- JDK 17 (Gradle provisions it automatically through the toolchain resolver)
+- A JDK to run Gradle. If `java -version` fails, use Android Studio's bundled one:
+  `export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`
+  (Gradle then provisions JDK 17 for compiling through the toolchain resolver)
+- [Git LFS](https://git-lfs.com) (`brew install git-lfs && git lfs install`) for the
+  screenshot golden images
 - A device or emulator running Android 7.0 (API 24) or newer
 
 ## Build and run
@@ -25,9 +29,12 @@ your settings are saved between launches.
 # Run unit tests (JVM / Robolectric)
 ./gradlew test
 
-# Run instrumented tests on a connected device or emulator
-./gradlew connectedAndroidTest
+# Screenshot regression check on three emulators (phone, large phone, tablet)
+./gradlew verifyScreenshots
 ```
+
+See [Screenshot regression testing](design/screenshot_testing.md) for reviewing
+differences and updating the golden images.
 
 Or open the project folder in Android Studio and run the `app` configuration.
 
@@ -44,8 +51,8 @@ Or open the project folder in Android Studio and run the `app` configuration.
 ## Design documents
 
 - [Technical design](design/design_doc.md): DSP, UI and architecture
-- [Screenshot regression testing](design/screenshot_testing.md): proposed
-  golden-image testing on emulators (not yet implemented)
+- [Screenshot regression testing](design/screenshot_testing.md): golden-image
+  tests on emulators: how to run them, review diffs and compare runs
 
 ## License
 

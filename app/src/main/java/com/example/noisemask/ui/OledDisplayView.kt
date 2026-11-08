@@ -27,6 +27,7 @@ fun OledDisplayView(
     modifier: Modifier = Modifier
 ) {
     val statusText = if (isPlaying) "STATE: RUNNING" else "STATE: STANDBY"
+    val deterministic = LocalDeterministicUi.current
     // Retain a running pixel history of the waveform for the visualizer
     val waveformPoints = remember { mutableStateListOf<Float>().apply {
         // Initialize with zeroes
@@ -36,8 +37,17 @@ fun OledDisplayView(
     // Telemetry time counter
     var elapsedSeconds by remember { mutableStateOf(0) }
 
+    // Screenshot mode: fixed waveform and clock instead of live audio and ticking time
+    if (deterministic) {
+        LaunchedEffect(isPlaying) {
+            val frozen = if (isPlaying) DeterministicUi.frozenWaveform(waveformPoints.size) else List(waveformPoints.size) { 0f }
+            frozen.forEachIndexed { i, v -> waveformPoints[i] = v }
+            elapsedSeconds = if (isPlaying) DeterministicUi.FROZEN_ELAPSED_SECONDS else 0
+        }
+    }
+
     // Waveform evolution logic
-    LaunchedEffect(audioLevel, isPlaying) {
+    if (!deterministic) LaunchedEffect(audioLevel, isPlaying) {
         if (isPlaying) {
             // Shift points and append a dynamic value based on current RMS audio level + tiny random fluctuations
             waveformPoints.removeAt(0)
@@ -58,7 +68,7 @@ fun OledDisplayView(
     }
 
     // Tick clock when playing
-    LaunchedEffect(isPlaying) {
+    if (!deterministic) LaunchedEffect(isPlaying) {
         if (isPlaying) {
             while (true) {
                 delay(1000)

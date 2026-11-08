@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
@@ -32,7 +33,9 @@ import com.example.noisemask.data.AudioSettingsRepository
 import com.example.noisemask.service.AudioService
 import com.example.noisemask.service.NotificationHelper
 import com.example.noisemask.theme.NoiseMaskTheme
+import com.example.noisemask.ui.DeterministicUi
 import com.example.noisemask.ui.FaderView
+import com.example.noisemask.ui.LocalDeterministicUi
 import com.example.noisemask.ui.OledDisplayView
 import com.example.noisemask.ui.PlayButton
 import com.example.noisemask.ui.StopButton
@@ -62,7 +65,7 @@ class MainActivity : ComponentActivity() {
             lifecycleScope.launch {
                 val savedSettings = settingsRepository.audioSettingsFlow.first()
                 audioService?.applyPreset(savedSettings.activePreset, saveToState = false)
-                for (i in 0 until 5) {
+                for (i in 0 until 7) {
                     audioService?.updateFader(i, savedSettings.faderGains[i])
                 }
                 audioService?.setPlaybackActive(savedSettings.isPlaying)
@@ -88,8 +91,10 @@ class MainActivity : ComponentActivity() {
         startService(serviceIntent)
         bindService(serviceIntent, serviceConnection, Context.BIND_AUTO_CREATE)
         checkNotificationPermission()
+        val deterministicUi = DeterministicUi.isRequested(intent, applicationInfo)
 
         setContent {
+            CompositionLocalProvider(LocalDeterministicUi provides deterministicUi) {
             NoiseMaskTheme {
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
@@ -109,6 +114,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -188,6 +194,7 @@ fun MixerConsoleScreen(
                 
                 FaderView(
                     label = faderLabels[i],
+                    modifier = Modifier.testTag("fader_$i"),
                     value = localGain,
                     onValueChange = { newValue ->
                         localGain = newValue
@@ -206,8 +213,8 @@ fun MixerConsoleScreen(
         Spacer(modifier = Modifier.weight(1.0f))
 
         Row(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp, start = 16.dp, end = 16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            StopButton(isPlaying = isPlaying, onClick = { service.setPlaybackActive(false); coroutineScope.launch { repository.savePlaybackState(false) } })
-            PlayButton(isPlaying = isPlaying, onClick = { service.setPlaybackActive(true); coroutineScope.launch { repository.savePlaybackState(true) } })
+            StopButton(isPlaying = isPlaying, modifier = Modifier.testTag("transport_stop"), onClick = { service.setPlaybackActive(false); coroutineScope.launch { repository.savePlaybackState(false) } })
+            PlayButton(isPlaying = isPlaying, modifier = Modifier.testTag("transport_play"), onClick = { service.setPlaybackActive(true); coroutineScope.launch { repository.savePlaybackState(true) } })
         }
     }
 }

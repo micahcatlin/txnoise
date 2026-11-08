@@ -17,3 +17,6 @@ local.properties
 /.idea/deploymentTargetSelector.xml
 /.idea/deviceManager.xml
 /.idea/androidTestResultsUserPreferences.xml
+
+# Screenshot test run archive (design/screenshot_testing.md)
+/.screenshots

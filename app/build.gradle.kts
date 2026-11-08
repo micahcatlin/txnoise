@@ -4,6 +4,13 @@ plugins {
   alias(libs.plugins.kotlin.serialization)
 }
 
+/** Gradle Managed Device name -> device profile used for screenshot regression tests. */
+val screenshotDevices = linkedMapOf(
+    "pixel4aApi36" to "Pixel 4a",
+    "pixel9ProXlApi36" to "Pixel 9 Pro XL",
+    "pixelTabletApi36" to "Pixel Tablet",
+)
+
 android {
     namespace = "com.example.noisemask"
     compileSdk = 36
@@ -13,6 +20,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -39,6 +47,23 @@ android {
     }
     
     testOptions {
+        // Screenshot regression devices: see design/screenshot_testing.md
+        managedDevices {
+            allDevices {
+                screenshotDevices.forEach { (deviceName, profile) ->
+                    create<com.android.build.api.dsl.ManagedVirtualDevice>(deviceName) {
+                        device = profile
+                        apiLevel = 36
+                        systemImageSource = "google"
+                    }
+                }
+            }
+            groups {
+                create("screenshotDevices") {
+                    screenshotDevices.keys.forEach { targetDevices.add(allDevices[it]) }
+                }
+            }
+        }
         unitTests {
             isIncludeAndroidResources = true
             all { test ->
@@ -93,6 +118,7 @@ dependencies {
   androidTestImplementation(libs.androidx.test.ext.junit)
   androidTestImplementation(libs.androidx.test.runner)
   androidTestImplementation(libs.androidx.test.espresso.core)
+  androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
 
   // Navigation
   implementation(libs.androidx.navigation3.ui)
@@ -104,4 +130,116 @@ dependencies {
 
   // Media Controls (MediaStyle Notification)
   implementation(libs.androidx.media)
+}
+// ---------------------------------------------------------------------------------------
+// Screenshot regression tasks. Usage is documented in design/screenshot_testing.md.
+// ---------------------------------------------------------------------------------------
+
+val screenshotDevice: String? = providers.gradleProperty("screenshotDevice").orNull
+val screenshotTestTask = screenshotDevice?.let { "${it}DebugAndroidTest" } ?: "screenshotDevicesGroupDebugAndroidTest"
+val goldensPath = "app/screenshots/goldens"
+val goldens: Directory = providers.gradleProperty("goldensDir")
+    .map { rootProject.layout.projectDirectory.dir(it) }
+    .getOrElse(rootProject.layout.projectDirectory.dir(goldensPath))
+// AGP writes each device's additional test output to
+// intermediates/.../<device>DebugAndroidTest/<AVD name>/; ScreenshotTour names the AVD folder.
+val managedDeviceOutput = layout.buildDirectory.dir("intermediates/managed_device_android_test_additional_output/debugAndroidTest")
+val actualScreenshots = layout.buildDirectory.dir("screenshots/actual")
+val screenshotReport = layout.buildDirectory.dir("reports/screenshots")
+
+val cleanScreenshotOutput = tasks.register<Delete>("cleanScreenshotOutput") {
+    description = "Deletes screenshots left on disk by an earlier managed-device run."
+    delete(managedDeviceOutput)
+}
+
+tasks.configureEach {
+    if (name == screenshotTestTask) {
+        dependsOn(cleanScreenshotOutput)
+        outputs.upToDateWhen { false }
+        outputs.cacheIf { false }
+    }
+}
+
+val collectScreenshots = tasks.register<screenshots.CollectScreenshotsTask>("collectScreenshots") {
+    group = "verification"
+    description = "Runs ScreenshotTour on the managed devices and collects the screenshots."
+    dependsOn(screenshotTestTask)
+    sourceDir.set(managedDeviceOutput)
+    actualDir.set(actualScreenshots)
+    runsDir.set(rootProject.layout.projectDirectory.dir(".screenshots/runs"))
+    repoDir.set(rootProject.layout.projectDirectory)
+    deviceProfiles.set(screenshotDevices)
+}
+
+fun screenshots.CompareScreenshotsTask.thresholds() {
+    // Runs on the same host are pixel-identical, so any changed pixel is a real change. The
+    // per-channel tolerance only absorbs rounding noise. See design/screenshot_testing.md §7.
+    pixelTolerance.set(3)
+    maxDiffRatio.set(0.0)
+    reportDir.set(screenshotReport)
+}
+
+tasks.register<screenshots.CompareScreenshotsTask>("verifyScreenshots") {
+    group = "verification"
+    description = "Captures screenshots on the managed devices and fails if any differ from the golden images."
+    dependsOn(collectScreenshots)
+    thresholds()
+    baselineDir.set(goldens)
+    candidateDir.set(actualScreenshots)
+    baselineLabel.set(goldens.asFile.relativeTo(rootDir).path.ifEmpty { "." })
+    candidateLabel.set("this run (app/build/screenshots/actual)")
+    failOnDiff.set(true)
+    onlyDevices.set(listOfNotNull(screenshotDevice))
+}
+
+tasks.register<screenshots.AcceptScreenshotsTask>("recordScreenshots") {
+    group = "verification"
+    description = "Captures screenshots on the managed devices and saves them as the golden images."
+    dependsOn(collectScreenshots)
+    actualDir.set(actualScreenshots)
+    goldensDir.set(goldens)
+}
+
+tasks.register<screenshots.AcceptScreenshotsTask>("acceptScreenshots") {
+    group = "verification"
+    description = "Saves the screenshots from the last run as the golden images, without rerunning the emulators."
+    actualDir.set(actualScreenshots)
+    goldensDir.set(goldens)
+}
+
+/** A screenshot set to compare, and the task that extracts it from git (if any). */
+class ScreenshotSource(val dir: Provider<Directory>, val label: String, val producer: TaskProvider<*>?)
+
+/** Resolves a -Pbaseline / -Pcandidate value: a directory, or git:<ref> for committed goldens. */
+fun screenshotSource(propertyName: String): ScreenshotSource? {
+    val value = providers.gradleProperty(propertyName).orNull ?: return null
+    if (!value.startsWith("git:")) return ScreenshotSource(provider { rootProject.layout.projectDirectory.dir(value) }, value, null)
+    val ref = value.removePrefix("git:")
+    val extract = tasks.register<screenshots.ExtractGitGoldensTask>("extract${propertyName.replaceFirstChar { it.uppercase() }}Goldens") {
+        this.ref.set(ref)
+        this.goldensPath.set(goldensPath)
+        repoDir.set(rootProject.layout.projectDirectory)
+        outputDir.set(layout.buildDirectory.dir("screenshots/git-$propertyName"))
+    }
+    return ScreenshotSource(extract.flatMap { it.outputDir }, value, extract)
+}
+
+tasks.register<screenshots.CompareScreenshotsTask>("compareScreenshots") {
+    group = "verification"
+    description = "Compares two screenshot sets: -Pbaseline=<dir|git:ref> -Pcandidate=<dir|git:ref>. No emulator needed."
+    thresholds()
+    val baseline = screenshotSource("baseline")
+    val candidate = screenshotSource("candidate")
+    if (baseline != null && candidate != null) {
+        baselineDir.set(baseline.dir)
+        candidateDir.set(candidate.dir)
+        listOfNotNull(baseline.producer, candidate.producer).forEach { dependsOn(it) }
+        baselineLabel.set(baseline.label)
+        candidateLabel.set(candidate.label)
+    } else {
+        doFirst { throw GradleException("Pass both -Pbaseline=<dir|git:ref> and -Pcandidate=<dir|git:ref>") }
+        baselineLabel.set(""); candidateLabel.set("")
+    }
+    failOnDiff.set(providers.gradleProperty("failOnDiff").map { it.toBoolean() }.orElse(false))
+    onlyDevices.set(listOfNotNull(screenshotDevice))
 }

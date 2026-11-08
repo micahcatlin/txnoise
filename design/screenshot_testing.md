@@ -1,8 +1,9 @@
 # Screenshot Regression Testing
 
-> **Status: Proposed, not yet implemented.** This document describes the intended
-> engineer workflow. Commands and paths below do not work until the build work in
-> [Implementation plan](#implementation-plan) is done.
+> **Status: Implemented.** The code lives in
+> `app/src/androidTest/.../screenshots/ScreenshotTour.kt` (the tour),
+> `buildSrc/src/main/kotlin/screenshots/` (comparison, report and archive tasks) and the
+> screenshot section at the end of `app/build.gradle.kts` (task wiring and devices).
 
 The app's UI is checked for visual regressions by running the real app in Android
 emulators at three screen sizes, stepping through its main modes, taking a screenshot
@@ -27,11 +28,18 @@ open app/build/reports/screenshots/index.html
 ```
 
 The first run takes several minutes, because Gradle downloads the Android 16 (API 36)
-system image and creates the emulators. Later runs reuse them.
+system image and creates the emulators. Later runs reuse them, and a full run of all
+three devices takes about 4–5 minutes, since the emulators run one after another.
 
 Prerequisites:
 
 - The Android SDK is installed and `ANDROID_HOME` is set (Android Studio does this).
+- A JDK is available to run Gradle. If `java -version` fails in your terminal, use the
+  one bundled with Android Studio:
+  ```bash
+  export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+  ```
+- Git LFS is installed (`brew install git-lfs`, then `git lfs install` once).
 - The SDK licenses are accepted (`sdkmanager --licenses`).
 - About 15 GB of free disk space for the three emulator images and snapshots.
 - No emulator window is needed. The emulators run headless.
@@ -132,7 +140,7 @@ and want to see how they affect the UI.
 2. **Read the result.** The console prints one line per image, for example:
    ```
    pixel4aApi36      05_preset_pink.png         PASS
-   pixel9ProXlApi36  09_custom.png              FAIL  1.82% pixels differ (limit 0.05%)
+   pixel9ProXlApi36  09_custom.png              FAIL  1.82% pixels differ (limit 0.00%)
    pixelTabletApi36  12_eq_detail.png           NEW   no golden image
    ```
    If any image is `FAIL` or `NEW`, the task fails and lists the report path. A golden
@@ -222,14 +230,17 @@ Each image pair is compared pixel by pixel:
 - **Image sizes must match exactly.** A size change always fails, since it means a device
   or orientation change.
 - A pixel **differs** if any RGB channel differs by more than **3/255**. This absorbs
-  tiny anti-aliasing noise.
-- An image **fails** if more than **0.05%** of its pixels differ. That's about 1,250
-  pixels on a Pixel 4a screen (1080 × 2340), enough to absorb noise but far too few to hide a moved,
-  missing or recoloured control.
+  rounding noise only.
+- An image **fails** if **any** pixel differs.
 
-The thresholds are set in `app/build.gradle.kts` (`screenshots { pixelTolerance;
-maxDiffRatio }`). Per-image overrides are possible but should be rare and must have a
-comment explaining why.
+There's deliberately no allowance for a share of changed pixels. Runs on the same host
+are pixel-identical (measured: 0 differing pixels across separate emulator boots), so
+every differing pixel is a real change. A percentage allowance would hide real
+regressions: changing one fader label from `14kHz` to `15kHz` changes only 137 pixels,
+which is 0.005% of a Pixel 4a screen and well under the 0.05% allowance first proposed.
+
+The thresholds are set in `thresholds()` near the end of `app/build.gradle.kts`. Change them
+only with a comment explaining why.
 
 ---
 
@@ -242,13 +253,14 @@ are the sources of variation and how each is controlled.
 
 | Source of variation             | Control                                                                  |
 |---------------------------------|--------------------------------------------------------------------------|
-| Saved state from earlier runs   | Android Test Orchestrator with `clearPackageData=true`: each run starts from a fresh install, including revoked permissions |
-| Status bar clock, battery, signal | SystemUI demo mode, enabled by the test: clock 12:00, battery 100% not charging, full Wi-Fi, no notification icons |
+| Saved state from earlier runs   | Each run installs the app fresh on a clean emulator boot, so the permission is not yet granted; the tour also deletes saved settings before it starts |
+| Status bar clock, battery, signal | SystemUI demo mode, enabled by the test: clock 12:00, battery 100% not charging, Wi-Fi and mobile icons hidden, no notification icons |
+| Host CPU contention              | The emulators run one at a time (`maxConcurrentDevices=1` in `gradle.properties`). Running three software-rendered emulators at once starved System UI, leaving "isn't responding" dialogs and bug-report toasts in screenshots |
 | System animations               | Window, transition and animator scales set to 0                          |
 | Button press and spring animations | Test waits for Compose idle and then a fixed 500 ms before each capture |
 | Locale, font size, dark mode    | Forced to `en-US`, font scale 1.0, light system UI                       |
-| GPU rendering differences       | Emulators use software rendering (`swiftshader_indirect`), set in `gradle.properties` |
-| System image updates            | The system image revision is pinned; changing it means re-recording all goldens (see §9) |
+| GPU rendering differences       | Emulators use hardware rendering on the host GPU (`gpu=host` in `gradle.properties`), which is pixel-identical between runs on the same Mac. Software rendering (`swiftshader_indirect`) was tried first, but it was too slow for the large-screen emulators: System UI froze and left dialogs and toasts in screenshots |
+| System image updates            | Each run records the emulator's build fingerprint in `device.txt`; the report warns when it differs from the goldens' (see §9) |
 
 ### 8.2 Requires app changes
 
@@ -276,13 +288,17 @@ spectrum curve is computed from fader gains only, so neither needs changes.
 Re-record all goldens with `./gradlew recordScreenshots`, review the report, and
 commit them in their own commit when any of these change:
 
-- The pinned emulator system image revision
+- The emulator system image. Gradle can't pin a revision, so an SDK update can bring a
+  new one. The report then shows a fingerprint warning for each device.
 - The Gradle Managed Device definitions, such as device profile or API level
-- Comparison or rendering settings, such as the GPU mode
-- The reference host type. Goldens are recorded on **Apple Silicon macOS**. Software
-  rendering on other hosts, such as Linux x86 CI runners, may differ by a few pixels.
-  Running on CI will need either its own golden set or a looser tolerance, to be
-  decided when CI is set up.
+- Comparison or rendering settings, such as the GPU mode. Host and software rendering differ
+  by about 17% of pixels on the Pixel 9 Pro XL.
+- The reference host type. Goldens are recorded on **Apple Silicon macOS**, and hardware
+  rendering depends on the host's GPU and driver. Other Macs, or Linux CI runners, may
+  render slightly differently. Whether every engineer's Mac produces identical pixels
+  hasn't been tested yet. If it doesn't, the options are a shared reference machine for
+  recording, per-host golden sets, or a small tolerance. This needs deciding before CI is
+  set up.
 
 ---
 
@@ -295,33 +311,33 @@ commit them in their own commit when any of these change:
 | `03_playing` differs but no others                 | The app isn't in screenshot mode; check the intent extra and that the build is debug |
 | Emulator fails to boot / "license not accepted"   | Run `sdkmanager --licenses`; free disk space                           |
 | Run is slow every time                             | Don't run `./gradlew clean` or delete the device snapshots; `cleanManagedDevices` forces a full re-create |
-| Want to watch the emulator during a run            | Add `-Pandroid.testoptions.manageddevices.emulator.showKernelLogging=true` for logs, or run `ScreenshotTour` from Android Studio on a normal AVD (images won't match goldens, but you can watch the steps) |
+| Want to watch the emulator during a run            | Add `-Pandroid.experimental.testOptions.managedDevices.emulator.showKernelLogging=true` for logs, or run `ScreenshotTour` from Android Studio on a normal AVD with a fresh install (images won't match goldens, but you can watch the steps) |
+| `java` / "Unable to locate a Java Runtime"         | Set `JAVA_HOME` as shown in §1                                         |
+| Test fails with "Permission dialog did not appear" | Open `failure.png` in `app/build/intermediates/managed_device_android_test_additional_output/debugAndroidTest/<device>DebugAndroidTest/<AVD>/`. A persistent System UI dialog means the host is overloaded; close other emulators or run one device at a time with `-PscreenshotDevice` |
 
 ---
 
-## Implementation plan
+## How it is built
 
-This is the work needed to make the workflow above real, in rough order:
-
-1. **App testability changes** (§8.2): add `testTag`s, the `setProgress` semantics on
-   `FaderView`, and the `DeterministicUi` screenshot mode in `OledDisplayView` and
-   `MainActivity`.
-2. **Fix the fader restore bug**: `MainActivity.onServiceConnected` restores only
-   faders 0–4 (`for (i in 0 until 5)`), but there are 7. Bands 6 and 7 are lost on relaunch,
-   so `10_custom_after_relaunch` would record the bug into a golden image. Also bring
-   `design_doc.md` up to date with 7 bands.
-3. **Remove the template leftovers**: delete `ui/main/MainScreen*`, `DataRepository` and
-   the matching tests if nothing else uses them, so the androidTest source set holds only
-   real tests.
-4. **Gradle setup**: Gradle Managed Device definitions and the `screenshotDevices` group,
-   Test Orchestrator with `clearPackageData`, the pinned system image, and the GPU
-   setting in `gradle.properties`.
-5. **`ScreenshotTour` instrumented test**: harness setup (demo mode, animation scales,
-   locale) and the capture steps in §3. Screenshots are written to the test's additional
-   output directory, which AGP copies off the device.
-6. **Comparison and report tasks**: `verifyScreenshots`, `recordScreenshots`,
-   `acceptScreenshots` and `compareScreenshots`, written in Kotlin in `buildSrc` (or an
-   included build) using `javax.imageio`, so no external tools such as ImageMagick are needed.
-   Plus the HTML report and the run archive.
-7. **Repository setup**: Git LFS rule for goldens, `.screenshots/` added to
-   `.gitignore`, and the first recorded golden set.
+- **Devices:** the `screenshotDevices` map at the top of `app/build.gradle.kts` defines
+  the Gradle Managed Devices and the `screenshotDevices` group.
+- **Tour:** `ScreenshotTour` launches `MainActivity` with the screenshot-mode intent
+  extra. It drives the UI through Compose test tags (`preset_*`, `fader_0`…`fader_6`,
+  `transport_play`, `transport_stop`) and UiAutomator for the permission dialog. It saves
+  PNGs to the instrumentation's `additionalTestOutputDir`, in a folder named after the
+  emulator's AVD (`ro.boot.qemu.avd_name`). AGP copies them to
+  `app/build/intermediates/managed_device_android_test_additional_output/debugAndroidTest/<device>DebugAndroidTest/<AVD>/`.
+  AGP's own merged `outputs/` copy isn't reliable when several devices run, so
+  `collectScreenshots` reads the per-device folders and maps each AVD name back to its
+  device using the profile names in `screenshotDevices`.
+- **Slow emulators:** a freshly booted emulator, especially under load, can show "System
+  UI isn't responding". The tour taps **Wait** on such dialogs
+  until none has appeared for 5 seconds, before configuring demo mode and while waiting for
+  the permission dialog. If the tour fails, it saves `failure.png` next to the device's
+  screenshots in the intermediates folder above.
+- **Screenshot mode:** `ui/DeterministicUi.kt` holds the `LocalDeterministicUi` flag,
+  the intent extra and the frozen OLED content. `OledDisplayView` reads the flag.
+- **Tasks:** `collectScreenshots` copies pulled images to `app/build/screenshots/actual/`
+  and archives the run. `verifyScreenshots`, `recordScreenshots`, `acceptScreenshots` and
+  `compareScreenshots` are built on the classes in `buildSrc/src/main/kotlin/screenshots/`,
+  with thresholds set in `thresholds()` in `app/build.gradle.kts`.

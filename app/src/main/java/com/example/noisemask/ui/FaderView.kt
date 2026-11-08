@@ -15,8 +15,16 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
+private const val MIN_GAIN_DB = -15f
+private const val MAX_GAIN_DB = 15f
 
 /**
  * A custom 3D parametric fader styled after Teenage Engineering's industrial design.
@@ -30,7 +38,17 @@ fun FaderView(
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier.width(32.dp)
+        modifier = modifier
+            .width(32.dp)
+            // Lets accessibility services and tests read and set an exact gain
+            .semantics(mergeDescendants = true) {
+                contentDescription = "$label fader"
+                progressBarRangeInfo = ProgressBarRangeInfo(value, MIN_GAIN_DB..MAX_GAIN_DB)
+                setProgress { target ->
+                    onValueChange(target.coerceIn(MIN_GAIN_DB, MAX_GAIN_DB))
+                    true
+                }
+            }
     ) {
         Text(text = label, fontSize = 8.sp, color = Color(0xFF8E8E93), modifier = Modifier.padding(bottom = 8.dp))
 
