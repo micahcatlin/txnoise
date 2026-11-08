@@ -13,3 +13,7 @@
 .externalNativeBuild
 .cxx
 local.properties
+# Per-machine IDE state
+/.idea/deploymentTargetSelector.xml
+/.idea/deviceManager.xml
+/.idea/androidTestResultsUserPreferences.xml
