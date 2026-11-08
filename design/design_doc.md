@@ -11,12 +11,14 @@ The application uses an **Offline-First** model where the audio is generated and
 ```mermaid
 graph TD
     A[Stored Audio Texture (5s White Noise Buffer)] -->|Continuous Loop| B[DSP Audio Graph]
-    B --> C[Band 1: Low-Shelf (60 Hz)]
-    C --> D[Band 2: Peaking EQ (230 Hz)]
-    D --> E[Band 3: Peaking EQ (910 Hz)]
-    E --> F[Band 4: Peaking EQ (4 kHz)]
-    F --> G[Band 5: High-Shelf (14 kHz)]
-    G -->|Continuous Float Stream| H[AudioTrack Output]
+    B --> C1[Band 1: Peaking EQ (60 Hz)]
+    C1 --> C2[Band 2: Peaking EQ (150 Hz)]
+    C2 --> C3[Band 3: Peaking EQ (400 Hz)]
+    C3 --> C4[Band 4: Peaking EQ (1 kHz)]
+    C4 --> C5[Band 5: Peaking EQ (2.5 kHz)]
+    C5 --> C6[Band 6: Peaking EQ (6 kHz)]
+    C6 --> C7[Band 7: Peaking EQ (14 kHz)]
+    C7 -->|Continuous Float Stream| H[AudioTrack Output]
     
     I[Compose UI Screen] -->|State Flows| J[Foreground Audio Service]
     J -->|Dynamic Coefficient Updates| B
@@ -27,10 +29,10 @@ graph TD
 ### Components:
 1. **Foreground Service**: Orchestrates the lifetime of the audio thread and manages a Media Notification, enabling background audio playback even when the screen is locked or the application is in the background.
 2. **Audio Synthesis Thread**: A dedicated high-priority Kotlin thread that continuously loops the *Stored Audio Texture* through the DSP graph and writes the resulting PCM samples into a streaming `AudioTrack`.
-3. **DSP Graph**: A series of five biquad filter nodes configured in series. Filter coefficients are calculated dynamically on the fly whenever the UI faders are moved or a preset is loaded.
+3. **DSP Graph**: A series of seven biquad filter nodes configured in series. Filter coefficients are calculated dynamically on the fly whenever the UI faders are moved or a preset is loaded.
 4. **Jetpack Compose UI**: A fully simulated Teenage Engineering TX-6 mixing panel.
 5. **DataStore**: Simple, modern persistence using Preferences DataStore to save/restore:
-   - Slider gains (5 floats in dB, range: -15.0 to +15.0)
+   - Slider gains (7 floats in dB, range: -15.0 to +15.0)
    - Play/pause state
    - Active preset index (-1 for Custom, 0-4 for presets)
 
@@ -48,15 +50,25 @@ To optimize performance and avoid calling random number generators at 44.1 kHz o
 - **Streaming**: The audio thread loops through this buffer with a read index:
   $$\text{sample} = \text{buffer}[i \pmod{220500}]$$
 
-### 2.2 5-Band Equalizer Specifications
-The bands are logarithmic octave-spaced bands.
-- **Band 1**: Peaking EQ, $f_c = 60\text{ Hz}$, $Q = 1.0$
-- **Band 2**: Peaking EQ, $f_c = 150\text{ Hz}$, $Q = 1.0$
-- **Band 3**: Peaking EQ, $f_c = 400\text{ Hz}$, $Q = 1.0$
-- **Band 4**: Peaking EQ, $f_c = 1\text{ kHz}$, $Q = 1.0$
-- **Band 5**: Peaking EQ, $f_c = 2.5\text{ kHz}$, $Q = 1.0$
-- **Band 6**: Peaking EQ, $f_c = 6\text{ kHz}$, $Q = 1.0$
-- **Band 7**: High-Shelf, $f_c = 14\text{ kHz}$, $Q = 0.7071$
+### 2.2 7-Band Equalizer Specifications
+The seven bands are spaced roughly logarithmically, about 1.3 octaves apart, and are
+applied in series (`AudioGraph.kt`). All seven are peaking filters. Gains range from
+$-15$ to $+15\text{ dB}$.
+
+| Band | Filter      | $f_c$     | $Q$    | Fader label |
+|------|-------------|-----------|--------|-------------|
+| 1    | Peaking EQ  | 60 Hz     | 1.0    | 60Hz        |
+| 2    | Peaking EQ  | 150 Hz    | 1.0    | 150Hz       |
+| 3    | Peaking EQ  | 400 Hz    | 1.0    | 400Hz       |
+| 4    | Peaking EQ  | 1 kHz     | 1.0    | 1kHz        |
+| 5    | Peaking EQ  | 2.5 kHz   | 1.0    | 2.5kHz      |
+| 6    | Peaking EQ  | 6 kHz     | 1.0    | 6kHz        |
+| 7    | Peaking EQ  | 14 kHz    | 0.7071 | 14kHz       |
+
+`BiquadFilter` also implements low-shelf and high-shelf types (§2.3 B and C), but no
+band uses them at present. An earlier revision of this document specified a
+high-shelf for the top band. The implementation uses a broad peaking filter
+($Q = 0.7071$) instead.
 
 ### 2.3 Biquad Filter Equations (RBJ Formulas)
 Each filter implements a second-order IIR direct form difference equation:
@@ -68,29 +80,33 @@ For gain $G$ in dB and quality factor $Q$:
 - Let $\omega_0 = 2\pi f_c / f_s$
 - Let $\alpha = \sin(\omega_0) / (2Q)$
 
-#### A. Peaking EQ Coefficients (Bands 2, 3, 4):
+#### A. Peaking EQ Coefficients (all seven bands):
 $$b_0 = \frac{1 + \alpha A}{1 + \alpha / A}, \quad b_1 = \frac{-2\cos\omega_0}{1 + \alpha / A}, \quad b_2 = \frac{1 - \alpha A}{1 + \alpha / A}$$
 $$a_1 = \frac{-2\cos\omega_0}{1 + \alpha / A}, \quad a_2 = \frac{1 - \alpha / A}{1 + \alpha / A}$$
 
-#### B. Low-Shelf Coefficients (Band 1):
+#### B. Low-Shelf Coefficients (implemented, currently unused):
 $$\beta = 2\sqrt{A}\alpha$$
 $$a_0 = (A+1) + (A-1)\cos\omega_0 + \beta$$
 $$b_0 = \frac{A \left[ (A+1) - (A-1)\cos\omega_0 + \beta \right]}{a_0}, \quad b_1 = \frac{2A \left[ (A-1) - (A+1)\cos\omega_0 \right]}{a_0}, \quad b_2 = \frac{A \left[ (A+1) - (A-1)\cos\omega_0 - \beta \right]}{a_0}$$
 $$a_1 = \frac{-2 \left[ (A-1) + (A+1)\cos\omega_0 \right]}{a_0}, \quad a_2 = \frac{(A+1) + (A-1)\cos\omega_0 - \beta}{a_0}$$
 
-#### C. High-Shelf Coefficients (Band 5):
+#### C. High-Shelf Coefficients (implemented, currently unused):
 $$\beta = 2\sqrt{A}\alpha$$
 $$a_0 = (A+1) - (A-1)\cos\omega_0 + \beta$$
 $$b_0 = \frac{A \left[ (A+1) + (A-1)\cos\omega_0 + \beta \right]}{a_0}, \quad b_1 = \frac{-2A \left[ (A-1) + (A+1)\cos\omega_0 \right]}{a_0}, \quad b_2 = \frac{A \left[ (A+1) + (A-1)\cos\omega_0 - \beta \right]}{a_0}$$
 $$a_1 = \frac{2 \left[ (A-1) - (A+1)\cos\omega_0 \right]}{a_0}, \quad a_2 = \frac{(A+1) - (A-1)\cos\omega_0 - \beta}{a_0}$$
 
 ### 2.4 Preset Targets
-Pressing a preset button imposes a target setting on the 5 faders:
-*   **White**: $[0.0, 0.0, 0.0, 0.0, 0.0]\text{ dB}$ (flat spectrum)
-*   **Pink**: $[6.0, 3.0, 0.0, -3.0, -6.0]\text{ dB}$ (soft roll-off)
-*   **Brown**: $[12.0, 6.0, 0.0, -6.0, -12.0]\text{ dB}$ (steep low pass)
-*   **Blue**: $[-6.0, -3.0, 0.0, 3.0, 6.0]\text{ dB}$ (bright high pass)
-*   **Grey**: $[2.0, 1.0, 0.0, 1.0, 2.0]\text{ dB}$ (inverted equal-loudness)
+Pressing a preset button sets all 7 faders (60 Hz → 14 kHz) to these gains, as defined
+in `AudioService.presetConfigurations`:
+*   **White**: $[0, 0, 0, 0, 0, 0, 0]\text{ dB}$ (flat spectrum)
+*   **Pink**: $[6, 3, 1, 0, -1, -3, -6]\text{ dB}$ (soft roll-off)
+*   **Brown**: $[12, 8, 4, 0, -4, -8, -12]\text{ dB}$ (steep low pass)
+*   **Blue**: $[-6, -3, 0, 3, 6, 9, 12]\text{ dB}$ (bright high pass)
+*   **Grey**: $[2, 1.5, 1, 0, 1, 1.5, 2]\text{ dB}$ (inverted equal-loudness)
+
+Moving any fader so the gains no longer match a preset exactly switches the display to
+**Custom** (preset index $-1$).
 
 ---
 
@@ -114,13 +130,13 @@ The entire visual canvas will capture the physical design language of Teenage En
                                                            |
 +-----------------------------------------------------------+
   FADERS                                                   |
-    | |      | |      | |      | |      | |                |
-    | |      | |      | |      | |      | |    Recessed    |
-    |0|      |0|      |0|      |0|      |0|--  Tracks      |
-    | |      | |      | |      | |      | |                |
-    | |      | |      | |      | |      | |                |
+    | |   | |   | |   | |   | |   | |   | |                 |
+    | |   | |   | |   | |   | |   | |   | |    Recessed     |
+    |0|   |0|   |0|   |0|   |0|   |0|   |0|--  Tracks       |
+    | |   | |   | |   | |   | |   | |   | |                 |
+    | |   | |   | |   | |   | |   | |   | |                 |
                                                            |
-   60Hz    230Hz    910Hz     4kHz    14kHz                |
+   60Hz 150Hz 400Hz 1kHz 2.5kHz 6kHz 14kHz                 |
 +-----------------------------------------------------------+
                                                                    |
                       (( START/STOP ))                     |
@@ -172,7 +188,7 @@ The entire visual canvas will capture the physical design language of Teenage En
 - [ ] **DSP Module**:
   - `NoiseGenerator.kt` (Generates the 5s loopable PCM texture).
   - `BiquadFilter.kt` (Direct Form I difference equations, coefficient updates).
-  - `AudioGraph.kt` (Chains 5 filters together and streams float arrays).
+  - `AudioGraph.kt` (Chains 7 filters together and streams float arrays).
 - [ ] **Background Framework**:
   - `AudioService.kt` (Foreground Service running the low-latency thread).
   - `NotificationHelper.kt` (Builds media control style background notification).
