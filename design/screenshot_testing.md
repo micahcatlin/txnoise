@@ -83,7 +83,7 @@ freshly installed app and captures these screens on each device:
 |----|-----------------------------|------------------------------------------------------------------|
 | 01 | `01_permission_dialog.png`  | First launch: notification permission dialog over the console   |
 | 02 | `02_stopped.png`            | Permission granted, default state, not playing                   |
-| 03 | `03_playing.png`            | Play pressed: OLED shows RUNNING with its waveform              |
+| 03 | `03_playing.png`            | Play pressed: OLED shows RUNNING and a frozen elapsed time       |
 | 04 | `04_preset_white.png`       | Stop, then the WHITE preset selected                             |
 | 05 | `05_preset_pink.png`        | PINK preset                                                      |
 | 06 | `06_preset_brown.png`       | BROWN preset                                                     |
@@ -266,8 +266,6 @@ are the sources of variation and how each is controlled.
 
 | Source of variation                         | Where                          | Planned change                                          |
 |---------------------------------------------|--------------------------------|---------------------------------------------------------|
-| OLED waveform follows live audio RMS         | `OledDisplayView`, `AudioService.audioLevel` | Render a fixed, precomputed waveform in screenshot mode |
-| OLED waveform jitter uses unseeded `Random`  | `OledDisplayView`              | Inject the random source; seeded in screenshot mode     |
 | OLED elapsed-time counter ticks every second | `OledDisplayView`              | Freeze the counter at a fixed value in screenshot mode  |
 | Fader positions set by touch drags           | `FaderView`                    | Add a semantics `setProgress` action, so tests (and accessibility services) can set exact values |
 | Controls can't be found by tests             | Preset, fader, transport composables | Add stable `testTag`s, e.g. `preset_pink`, `fader_3`, `transport_play` |
@@ -340,7 +338,7 @@ commit them in their own commit when any of these change:
   the permission dialog. If the tour fails, it saves `failure.png` next to the device's
   screenshots in one of the folders above.
 - **Screenshot mode:** `ui/DeterministicUi.kt` holds the `LocalDeterministicUi` flag,
-  the intent extra and the frozen OLED content. `OledDisplayView` reads the flag.
+  the intent extra and the frozen OLED elapsed time. `OledDisplayView` reads the flag.
 - **Tasks:** `collectScreenshots` copies pulled images to `app/build/screenshots/actual/`
   and archives the run. `verifyScreenshots`, `recordScreenshots`, `acceptScreenshots` and
   `compareScreenshots` are built on the classes in `buildSrc/src/main/kotlin/screenshots/`,

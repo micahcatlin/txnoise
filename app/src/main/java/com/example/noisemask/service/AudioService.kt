@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlin.concurrent.thread
-import kotlin.math.sqrt
 
 class AudioService : Service() {
 
@@ -44,9 +43,6 @@ class AudioService : Service() {
 
     private val _faderGains = MutableStateFlow(FloatArray(7) { 0f })
     val faderGains: StateFlow<FloatArray> = _faderGains.asStateFlow()
-
-    private val _audioLevel = MutableStateFlow(0f)
-    val audioLevel: StateFlow<Float> = _audioLevel.asStateFlow()
 
     private val presetConfigurations = arrayOf(
         FloatArray(7) { 0f },
@@ -167,9 +163,6 @@ class AudioService : Service() {
                 while (isPlayingActive) {
                     val track = audioTrack ?: break
                     noiseReadIndex = audioGraph.processBlock(noiseBuffer, writeBuffer, blockSamples, noiseReadIndex)
-                    var sumSq = 0f
-                    for (i in 0 until blockSamples) { sumSq += writeBuffer[i] * writeBuffer[i] }
-                    _audioLevel.value = sqrt(sumSq / blockSamples)
                     track.write(writeBuffer, 0, blockSamples, AudioTrack.WRITE_BLOCKING)
                 }
             } catch (e: Exception) { Log.e("AudioService", "Error in playback loop", e) }
@@ -177,7 +170,6 @@ class AudioService : Service() {
     }
 
     private fun stopPlayback() {
-        _audioLevel.value = 0f
         playbackThread?.join(500)
         playbackThread = null
         audioTrack?.apply { stop(); release() }

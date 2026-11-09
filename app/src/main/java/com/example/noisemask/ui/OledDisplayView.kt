@@ -10,60 +10,29 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
-import kotlin.random.Random
 
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 
 /**
  * Renders an onscreen simulation of a retro monochrome OLED display with a virtual
- * resolution of 200x100 pixels. Displays pixelated text and a real-time reactive waveform oscilloscope.
+ * resolution of 200x100 pixels. Displays the preset, playback state and elapsed time as pixelated text.
  */
 @Composable
 fun OledDisplayView(
     isPlaying: Boolean,
     presetName: String,
-    audioLevel: Float, // Current RMS level, range [0.0, 1.0]
     modifier: Modifier = Modifier
 ) {
     val statusText = if (isPlaying) "STATE: RUNNING" else "STATE: STANDBY"
     val deterministic = LocalDeterministicUi.current
-    // Retain a running pixel history of the waveform for the visualizer
-    val waveformPoints = remember { mutableStateListOf<Float>().apply {
-        // Initialize with zeroes
-        repeat(80) { add(0f) }
-    }}
-
     // Telemetry time counter
     var elapsedSeconds by remember { mutableStateOf(0) }
 
-    // Screenshot mode: fixed waveform and clock instead of live audio and ticking time
+    // Screenshot mode: fixed clock instead of ticking time
     if (deterministic) {
         LaunchedEffect(isPlaying) {
-            val frozen = if (isPlaying) DeterministicUi.frozenWaveform(waveformPoints.size) else List(waveformPoints.size) { 0f }
-            frozen.forEachIndexed { i, v -> waveformPoints[i] = v }
             elapsedSeconds = if (isPlaying) DeterministicUi.FROZEN_ELAPSED_SECONDS else 0
-        }
-    }
-
-    // Waveform evolution logic
-    if (!deterministic) LaunchedEffect(audioLevel, isPlaying) {
-        if (isPlaying) {
-            // Shift points and append a dynamic value based on current RMS audio level + tiny random fluctuations
-            waveformPoints.removeAt(0)
-            val fluctuation = (Random.nextFloat() * 0.15f - 0.075f)
-            val targetLevel = (audioLevel * 1.5f + fluctuation).coerceIn(-1.0f, 1.0f)
-            waveformPoints.add(targetLevel)
-        } else {
-            // Return visualizer to a flat center line when playback is stopped
-            if (waveformPoints.any { it != 0f }) {
-                repeat(waveformPoints.size) { i ->
-                    waveformPoints[i] = waveformPoints[i] * 0.8f // Decay to 0
-                    if (kotlin.math.abs(waveformPoints[i]) < 0.01f) {
-                        waveformPoints[i] = 0f
-                    }
-                }
-            }
         }
     }
 
@@ -138,36 +107,10 @@ fun OledDisplayView(
         val minutes = elapsedSeconds / 60
         val seconds = elapsedSeconds % 60
         val timeString = "TIME: %02d:%02d".format(minutes, seconds)
-        drawPixelText(timeString, 10, 80, pxSize, oledGlowColor)
-
-        // 4. Draw Oscilloscope Area
-        // Draw oscilloscope boundary box
-        drawPixelRect(110, 10, 190, 90, pxSize, oledDimGlowColor)
-        drawPixelText("DSP OUTPUT", 115, 14, pxSize, oledDimGlowColor)
-
-        // Draw dotted zero line inside oscilloscope
-        for (x in 112 until 188 step 4) {
-            drawPixel(x, 50, pxSize, oledDimGlowColor.copy(alpha = 0.5f))
-        }
-
-        // Draw the reactive rolling waveform in real time!
-        val oscXStart = 112
-        val oscXWidth = 76
-        val centerY = 50
-
-        for (i in 0 until waveformPoints.size - 1) {
-            val ptA = waveformPoints[i]
-            val ptB = waveformPoints[i + 1]
-
-            val xA = oscXStart + ((i.toFloat() / waveformPoints.size) * oscXWidth).toInt()
-            val xB = oscXStart + (((i + 1).toFloat() / waveformPoints.size) * oscXWidth).toInt()
-
-            val yA = centerY + (ptA * 28f).toInt()
-            val yB = centerY + (ptB * 28f).toInt()
-
-            // Draw pixel line between points
-            drawPixelLine(xA, yA, xB, yB, pxSize, oledGlowColor)
-        }
+        // Top-right, level with the logo and right-aligned to a 10-pixel margin. Only about the
+        // top 70 virtual rows fit in the display's height, so lower rows would be cut off.
+        val timeX = virtualW - 10 - timeString.length * 6
+        drawPixelText(timeString, timeX, 10, pxSize, oledGlowColor)
     }
 }
 
@@ -189,31 +132,6 @@ private fun DrawScope.drawPixelRect(x1: Int, y1: Int, x2: Int, y2: Int, pxSize: 
     for (y in y1..y2) {
         drawPixel(x1, y, pxSize, color)
         drawPixel(x2, y, pxSize, color)
-    }
-}
-
-// Bresenham's line algorithm mapped to virtual pixels
-private fun DrawScope.drawPixelLine(x1: Int, y1: Int, x2: Int, y2: Int, pxSize: Float, color: Color) {
-    var curX = x1
-    var curY = y1
-    val dx = kotlin.math.abs(x2 - x1)
-    val dy = kotlin.math.abs(y2 - y1)
-    val sx = if (x1 < x2) 1 else -1
-    val sy = if (y1 < y2) 1 else -1
-    var err = dx - dy
-
-    while (true) {
-        drawPixel(curX, curY, pxSize, color)
-        if (curX == x2 && curY == y2) break
-        val e2 = 2 * err
-        if (e2 > -dy) {
-            err -= dy
-            curX += sx
-        }
-        if (e2 < dx) {
-            err += dx
-            curY += sy
-        }
     }
 }
 

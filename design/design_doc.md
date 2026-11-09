@@ -116,10 +116,9 @@ The entire visual canvas will capture the physical design language of Teenage En
 
 ```
 +-----------------------------------------------------------+
-  TX-NOISE                                  [||||||||]     |
-                                            [||||||||]     |
+  TX-NOISE                                  TIME: 02:41    |
   PRESET: PINK                              OLED DISP.     |
-                                            (200x100)      |
+  STATE: RUNNING                            (200x100)      |
 +-----------------------------------------------------------+
   SPECTRUM DISPLAY                            (200x100)     |
   (Visual representation of filter effect)                   |
@@ -150,8 +149,7 @@ The entire visual canvas will capture the physical design language of Teenage En
 - **Canvas Resolution**: $200 \times 100$ virtual pixels. 
 - **Styling**: Sleek monochrome dark blue/black background with high-contrast sharp white/cyan glowing pixels.
 - **Graphics**: 
-  - **Text**: Custom monospaced pixel fonts displaying the active preset name and a running clock (e.g. `TIME: 02:41`).
-  - **Visualizer**: A pixelated waveform oscilloscope or rolling frequency bars reflecting the processed audio signal in real time.
+  - **Text**: Custom monospaced pixel fonts displaying the active preset name, the playback state and a running clock (e.g. `TIME: 02:41`) in the top-right corner.
 
 ### 3.2 Spectrum Display (Filter Effect)
 - **Layout**: A second simulated OLED display, $200 	imes 100$ virtual pixels, positioned directly below the Status OLED display.
@@ -194,8 +192,8 @@ The entire visual canvas will capture the physical design language of Teenage En
 - [ ] **State & Storage**:
   - `AudioSettingsRepository.kt` (DataStore save/load of gains, preset, and playback state).
 - [ ] **UI Layer**:
-  - `OledDisplayView.kt` (Monochrome canvas rendering at 200x100 virtual pixels, draws pixel text and visualizer)
+  - `OledDisplayView.kt` (Monochrome canvas rendering at 200x100 virtual pixels, draws pixel text)
   - `SpectrumDisplayView.kt` (New: Monochrome canvas rendering for the filter spectrum effect)
-  - `FaderView.kt` (Custom canvas fader with 3D shadows, and metallic gradient knobs)
+  - `FaderView.kt` (Custom canvas fader with 3D shadows and metallic gradient knobs)
   - `PresetButtonRow.kt` (Mechanical depressable buttons with orange LED indicator dots)
   - `PowerToggleButton.kt` (Teenage Engineering style tactile glowing circular button)

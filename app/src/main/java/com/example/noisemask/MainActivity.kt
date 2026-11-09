@@ -153,7 +153,6 @@ fun MixerConsoleScreen(
     val isPlaying by service.isPlaying.collectAsState()
     val activePresetIndex by service.activePreset.collectAsState()
     val faderGains by service.faderGains.collectAsState()
-    val audioLevel by service.audioLevel.collectAsState()
 
     val activePresetName = remember(activePresetIndex) {
         if (activePresetIndex in 0..4) arrayOf("White", "Pink", "Brown", "Blue", "Grey")[activePresetIndex] else "Custom"
@@ -171,7 +170,7 @@ fun MixerConsoleScreen(
             .border(1.5.dp, Color(0xFFFFFFFF).copy(alpha = 0.4f), RoundedCornerShape(16.dp))
             .padding(16.dp)
     ) {
-        OledDisplayView(isPlaying, activePresetName, audioLevel, modifier = Modifier.shadow(4.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).border(2.dp, Color(0xFF3A3A3C), RoundedCornerShape(8.dp)))
+        OledDisplayView(isPlaying, activePresetName, modifier = Modifier.shadow(4.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).border(2.dp, Color(0xFF3A3A3C), RoundedCornerShape(8.dp)))
 
         Spacer(modifier = Modifier.height(16.dp))
 
