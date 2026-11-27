@@ -17,6 +17,8 @@ local.properties
 /.idea/deploymentTargetSelector.xml
 /.idea/deviceManager.xml
 /.idea/androidTestResultsUserPreferences.xml
+# Kotlin version Android Studio resolves for its own (unused) JPS builds
+/.idea/kotlinc.xml
 
 # Screenshot test run archive (design/screenshot_testing.md)
 /.screenshots
