@@ -12,10 +12,10 @@ val screenshotDevices = linkedMapOf(
 )
 
 android {
-    namespace = "com.example.noisemask"
+    namespace = "io.github.micahcatlin.txnoise"
     compileSdk = 36
     defaultConfig {
-        applicationId = "com.example.noisemask"
+        applicationId = "io.github.micahcatlin.txnoise"
         minSdk = 24
         targetSdk = 36
         versionCode = 1

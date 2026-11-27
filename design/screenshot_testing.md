@@ -275,7 +275,7 @@ are the sources of variation and how each is controlled.
 
 **Screenshot mode** is a single flag, `DeterministicUi`, provided through a
 `CompositionLocal` from `MainActivity`. It's on only when the activity is started
-with the intent extra `com.example.noisemask.DETERMINISTIC_UI=true` **and** the app is
+with the intent extra `io.github.micahcatlin.txnoise.DETERMINISTIC_UI=true` **and** the app is
 a debuggable build, so release builds can never enter it. Audio keeps playing
 normally in screenshot mode. Only what the UI *draws* is fixed.
 

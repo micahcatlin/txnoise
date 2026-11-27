@@ -1,4 +1,4 @@
-# NoiseMask
+# TxNoise
 
 An Android noise generator styled after a hardware mixing console. It plays
 continuous noise through a 7-band equalizer that you shape with on-screen faders.
