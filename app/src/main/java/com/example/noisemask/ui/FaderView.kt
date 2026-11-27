@@ -28,7 +28,7 @@ private const val MIN_GAIN_DB = -15f
 private const val MAX_GAIN_DB = 15f
 
 /**
- * A custom 3D parametric fader styled after Teenage Engineering's industrial design.
+ * A custom 3D parametric fader styled after the industrial design of hardware mixers.
  */
 @Composable
 fun FaderView(

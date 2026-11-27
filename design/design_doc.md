@@ -1,6 +1,6 @@
-# Technical Design Document: Antigravity White Noise app (TX-6 Vibe)
+# Technical Design Document: TX-NOISE
 
-This design document outlines the DSP architecture, the UI/UX specifications inspired by the Teenage Engineering TX-6, and the Android framework components for the Antigravity White Noise application.
+**TX-NOISE** (short for "Transmit Noise") is a white noise app for Android. This design document outlines its DSP architecture, its UI/UX specifications, and the Android framework components it is built from.
 
 ---
 
@@ -33,7 +33,7 @@ graph TD
 1. **Foreground Service**: Orchestrates the lifetime of the audio thread and manages a Media Notification, enabling background audio playback even when the screen is locked or the application is in the background.
 2. **Audio Synthesis Thread**: A dedicated high-priority Kotlin thread that continuously loops the *Stored Audio Texture* through the DSP graph and writes the resulting PCM samples into a streaming `AudioTrack`.
 3. **DSP Graph**: A series of seven biquad filter nodes configured in series. Filter coefficients are calculated dynamically on the fly whenever the UI faders are moved or a preset is loaded, and once per audio block for the bands that Modulation is moving (§2.5).
-4. **Jetpack Compose UI**: A fully simulated Teenage Engineering TX-6 mixing panel.
+4. **Jetpack Compose UI**: A simulated hardware mixing console.
 5. **DataStore**: Simple, modern persistence using Preferences DataStore to save/restore:
    - Slider gains (7 floats in dB, range: -15.0 to +15.0)
    - Play/pause state
@@ -218,7 +218,7 @@ now multiplies every sample by a fixed `HEADROOM_DB` $= 25$ dB of attenuation
 
 ## 3. UI/UX Design & Aesthetic Specifications
 
-The entire visual canvas will capture the physical design language of Teenage Engineering's TX-6: premium, bead-blasted industrial aluminum plates, retro OLED monochrome screens, tactile elements, and glowing indicators.
+The entire visual canvas takes the form of a compact hardware mixer: premium, bead-blasted industrial aluminum plates, retro OLED monochrome screens, tactile elements, and glowing indicators.
 
 ```
 +-----------------------------------------------------------+
@@ -289,7 +289,7 @@ The entire visual canvas will capture the physical design language of Teenage En
 - **Orange Accents**: Active preset buttons light up with a sharp, premium orange LED dot adjacent to their text.
 
 ### 3.5 Start/Stop Toggle Button
-- **Aesthetic**: Styled exactly like the round orange silicon buttons on the TX-6.
+- **Aesthetic**: Round orange silicone buttons, like those on compact hardware mixers.
 - **Active State**: When turned "On", the button emits an orange radial outer glow, and its physical state is visibly depressed. When "Off", the button appears raised with a subtle top-lighting edge highlights.
 
 ### 3.6 Modulation Controls
@@ -333,4 +333,4 @@ Behavior is specified in §2.5. The controls sit in two places:
   - `FaderView.kt` (Custom canvas fader with 3D shadows and metallic gradient knobs)
   - `PresetButtonRow.kt` (Mechanical depressable buttons with orange LED indicator dots)
   - `ModulationControls.kt` (Band LED toggles, `MOD` button, and the horizontal `DEPTH` and `PERIOD` sliders)
-  - `PowerToggleButton.kt` (Teenage Engineering style tactile glowing circular button)
+  - `PowerToggleButton.kt` (Tactile glowing circular button)
