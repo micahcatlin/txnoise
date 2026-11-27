@@ -9,6 +9,8 @@ import android.os.Binder
 import android.os.IBinder
 import android.util.Log
 import com.example.noisemask.audio.AudioGraph
+import com.example.noisemask.audio.ModulationEngine
+import com.example.noisemask.audio.ModulationSettings
 import com.example.noisemask.audio.NoiseGenerator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,7 +29,7 @@ class AudioService : Service() {
     val audioGraph: AudioGraph by lazy { AudioGraph(sampleRate.toDouble()) }
 
     private var playbackThread: Thread? = null
-    private var isPlayingActive = false
+    @Volatile private var isPlayingActive = false
     private var audioTrack: AudioTrack? = null
 
     private val sampleRate = 44100
@@ -43,6 +45,16 @@ class AudioService : Service() {
 
     private val _faderGains = MutableStateFlow(FloatArray(7) { 0f })
     val faderGains: StateFlow<FloatArray> = _faderGains.asStateFlow()
+
+    private val _modulation = MutableStateFlow(ModulationSettings())
+    val modulation: StateFlow<ModulationSettings> = _modulation.asStateFlow()
+
+    /**
+     * Gains the audio is actually using: the fader gains plus any Modulation swing.
+     * Published about 30 times a second while playing; equal to the fader gains when stopped.
+     */
+    private val _effectiveGains = MutableStateFlow(FloatArray(7) { 0f })
+    val effectiveGains: StateFlow<FloatArray> = _effectiveGains.asStateFlow()
 
     private val presetConfigurations = arrayOf(
         FloatArray(7) { 0f },
@@ -111,8 +123,12 @@ class AudioService : Service() {
         }
         _activePreset.value = matchesPresetIndex
 
-        audioGraph.updateBand(bandIndex, gainDb.toDouble())
-        
+        // While playing, the audio thread applies gains each block (with any Modulation).
+        if (!isPlayingActive) {
+            audioGraph.updateBand(bandIndex, gainDb.toDouble())
+            _effectiveGains.value = currentGains
+        }
+
         if (isPlayingActive) {
             notificationHelper.updateNotification(true, getActivePresetName())
         }
@@ -125,14 +141,26 @@ class AudioService : Service() {
         val targetGains = presetConfigurations[presetIndex].clone()
         _faderGains.value = targetGains
 
-        for (i in 0 until 7) {
-            audioGraph.updateBand(i, targetGains[i].toDouble())
+        if (!isPlayingActive) {
+            for (i in 0 until 7) {
+                audioGraph.updateBand(i, targetGains[i].toDouble())
+            }
+            _effectiveGains.value = targetGains
         }
 
         if (isPlayingActive && saveToState) {
             notificationHelper.updateNotification(true, getActivePresetName())
         }
     }
+
+    fun setModulation(settings: ModulationSettings) {
+        _modulation.value = settings.sanitized()
+    }
+
+    fun setModulationEnabled(enabled: Boolean) = setModulation(_modulation.value.copy(enabled = enabled))
+    fun setModulationDepth(depthDb: Float) = setModulation(_modulation.value.copy(depthDb = depthDb))
+    fun setModulationPeriod(periodSeconds: Float) = setModulation(_modulation.value.copy(periodSeconds = periodSeconds))
+    fun setModulationBand(band: Int, on: Boolean) = setModulation(_modulation.value.withBand(band, on))
 
     private fun getActivePresetName(): String {
         val index = _activePreset.value
@@ -158,10 +186,27 @@ class AudioService : Service() {
             val noiseBuffer = NoiseGenerator.getBuffer()
             val writeBuffer = FloatArray(blockSamples)
             var noiseReadIndex = 0
+            val blockSeconds = blockSamples.toDouble() / sampleRate
+            val modulationEngine = ModulationEngine()
+            val applied = FloatArray(7) { Float.NaN }
+            var blocksSincePublish = 0
 
             try {
                 while (isPlayingActive) {
                     val track = audioTrack ?: break
+                    // This thread is the only writer of filter gains while playing.
+                    val gains = modulationEngine.gains(_faderGains.value, _modulation.value)
+                    for (i in gains.indices) {
+                        if (gains[i] != applied[i]) {
+                            audioGraph.updateBand(i, gains[i].toDouble())
+                            applied[i] = gains[i]
+                        }
+                    }
+                    if (++blocksSincePublish >= 3) { // about every 35 ms
+                        _effectiveGains.value = gains
+                        blocksSincePublish = 0
+                    }
+                    modulationEngine.advance(_modulation.value, blockSeconds)
                     noiseReadIndex = audioGraph.processBlock(noiseBuffer, writeBuffer, blockSamples, noiseReadIndex)
                     track.write(writeBuffer, 0, blockSamples, AudioTrack.WRITE_BLOCKING)
                 }
@@ -174,6 +219,10 @@ class AudioService : Service() {
         playbackThread = null
         audioTrack?.apply { stop(); release() }
         audioTrack = null
+        // Back to the plain fader gains.
+        val gains = _faderGains.value
+        for (i in gains.indices) audioGraph.updateBand(i, gains[i].toDouble())
+        _effectiveGains.value = gains
     }
 
     override fun onDestroy() {

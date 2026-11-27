@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -34,7 +35,9 @@ fun FaderView(
     label: String,
     value: Float,
     onValueChange: (Float) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Height of the track area, including room for the knob at either end. */
+    trackHeight: Dp = 180.dp,
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -54,13 +57,13 @@ fun FaderView(
 
         Box(
             modifier = Modifier
-                .height(180.dp)
+                .height(trackHeight)
                 .fillMaxWidth()
-                .pointerInput(Unit) {
+                .pointerInput(trackHeight) {
                     detectDragGestures(
                         onDrag = { change, _ ->
                             change.consume()
-                            val trackH = 180.dp.toPx() - 24.dp.toPx()
+                            val trackH = trackHeight.toPx() - 24.dp.toPx()
                             val trackTop = 12.dp.toPx()
                             val relativeY = (change.position.y - trackTop).coerceIn(0f, trackH)
                             val normalizedPosition = 1.0f - (relativeY / trackH)

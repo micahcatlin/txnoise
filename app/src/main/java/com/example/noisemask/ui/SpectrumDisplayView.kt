@@ -6,25 +6,30 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import com.example.noisemask.audio.BiquadFilter
+import androidx.compose.runtime.remember
+import com.example.noisemask.audio.AudioGraph
 import kotlin.math.log10
 import kotlin.math.pow
 
+/**
+ * Plots the combined frequency response of the EQ for [gains] (one per band, in dB).
+ * Uses its own filter set, so it never reads the filters the audio thread is updating.
+ */
 @Composable
 fun SpectrumDisplayView(
-    filters: Array<BiquadFilter>,
-    faderGains: FloatArray, // Trigger recomposition when gains change
+    gains: FloatArray,
     modifier: Modifier = Modifier,
     sampleRate: Double = 44100.0
 ) {
+    val graph = remember(sampleRate) { AudioGraph(sampleRate) }
     Canvas(modifier = modifier) {
+        // Reading [gains] here (each change is a new array) is also what makes Compose redraw.
+        gains.forEachIndexed { i, g -> graph.updateBand(i, g.toDouble()) }
+        val filters = graph.filters
         val width = size.width
         val height = size.height
         val minFreq = 60.0
         val maxFreq = 15000.0
-        
-        // Ensure recomposition on faderGains change
-        val trigger = faderGains.contentHashCode()
         
         // We render a quantized path where each pixel column has one asserted point
         val path = Path()

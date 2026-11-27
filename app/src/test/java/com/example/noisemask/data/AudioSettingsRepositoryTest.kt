@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.test.core.app.ApplicationProvider
+import com.example.noisemask.audio.ModulationSettings
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -46,5 +47,14 @@ class AudioSettingsRepositoryTest {
         repository.saveFaderGains(floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 5f))
         assertEquals(5f, repository.audioSettingsFlow.first().faderGains[6])
         assertNull(context.dataStore.data.first()[legacyKey])
+    }
+
+    @Test
+    fun modulationDefaultsThenSavesAndRestores() = runTest {
+        assertEquals(ModulationSettings(), repository.audioSettingsFlow.first().modulation)
+
+        val settings = ModulationSettings(enabled = true, depthDb = 5.5f, periodSeconds = 33f).withBand(2, false)
+        repository.saveModulation(settings)
+        assertEquals(settings, repository.audioSettingsFlow.first().modulation)
     }
 }

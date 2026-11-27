@@ -18,7 +18,9 @@ class BiquadFilter(
     enum class Type {
         LOW_SHELF,
         PEAKING,
-        HIGH_SHELF
+        HIGH_SHELF,
+        /** Second-order low-pass; ignores the gain. */
+        LOW_PASS
     }
 
     // Coeffs (normalized by a0)
@@ -93,6 +95,14 @@ class BiquadFilter(
                 a0Raw = (aVal + 1.0) - (aVal - 1.0) * cosW0 + beta
                 a1Raw = 2.0 * ((aVal - 1.0) - (aVal + 1.0) * cosW0)
                 a2Raw = (aVal + 1.0) - (aVal - 1.0) * cosW0 - beta
+            }
+            Type.LOW_PASS -> {
+                b0Raw = (1.0 - cosW0) / 2.0
+                b1Raw = 1.0 - cosW0
+                b2Raw = (1.0 - cosW0) / 2.0
+                a0Raw = 1.0 + alpha
+                a1Raw = -2.0 * cosW0
+                a2Raw = 1.0 - alpha
             }
         }
 

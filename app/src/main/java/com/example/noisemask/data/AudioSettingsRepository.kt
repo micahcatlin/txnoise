@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.noisemask.audio.ModulationSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -12,7 +13,8 @@ val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "au
 
 /**
  * Handles persistent storage of user settings using Jetpack Preferences DataStore.
- * Saves and restores the play/pause state, active preset, and position of the 7 EQ faders.
+ * Saves and restores the play/pause state, active preset, position of the 7 EQ faders,
+ * and Modulation settings.
  */
 class AudioSettingsRepository(private val context: Context) {
 
@@ -28,13 +30,18 @@ class AudioSettingsRepository(private val context: Context) {
         private val KEY_FADER_6 = floatPreferencesKey("fader_6")
         /** Earlier builds stored band 7 under this misspelled key; read it as a fallback. */
         private val LEGACY_KEY_FADER_6 = floatPreferencesKey("fader_46")
-
+        private val KEY_MOD_ENABLED = booleanPreferencesKey("mod_enabled")
+        private val KEY_MOD_DEPTH_DB = floatPreferencesKey("mod_depth_db")
+        private val KEY_MOD_PERIOD_S = floatPreferencesKey("mod_period_s")
+        /** Bit mask of the bands Modulation moves; bit 0 is the 60 Hz band. */
+        private val KEY_MOD_BANDS = intPreferencesKey("mod_bands")
     }
 
     data class AudioSettings(
         val isPlaying: Boolean,
         val activePreset: Int,
-        val faderGains: FloatArray
+        val faderGains: FloatArray,
+        val modulation: ModulationSettings = ModulationSettings(),
     )
 
     /**
@@ -54,7 +61,15 @@ class AudioSettingsRepository(private val context: Context) {
             preferences[KEY_FADER_6] ?: preferences[LEGACY_KEY_FADER_6] ?: 0f
             )
 
-        AudioSettings(isPlaying, activePreset, gains)
+        val defaults = ModulationSettings()
+        val modulation = ModulationSettings(
+            enabled = preferences[KEY_MOD_ENABLED] ?: defaults.enabled,
+            depthDb = preferences[KEY_MOD_DEPTH_DB] ?: defaults.depthDb,
+            periodSeconds = preferences[KEY_MOD_PERIOD_S] ?: defaults.periodSeconds,
+            bandMask = preferences[KEY_MOD_BANDS] ?: defaults.bandMask,
+        ).sanitized()
+
+        AudioSettings(isPlaying, activePreset, gains, modulation)
     }
 
     /**
@@ -80,6 +95,18 @@ class AudioSettingsRepository(private val context: Context) {
     suspend fun saveActivePreset(presetIndex: Int) {
         context.dataStore.edit { preferences ->
             preferences[KEY_ACTIVE_PRESET] = presetIndex
+        }
+    }
+
+    /**
+     * Saves all Modulation settings.
+     */
+    suspend fun saveModulation(settings: ModulationSettings) {
+        context.dataStore.edit { preferences ->
+            preferences[KEY_MOD_ENABLED] = settings.enabled
+            preferences[KEY_MOD_DEPTH_DB] = settings.depthDb
+            preferences[KEY_MOD_PERIOD_S] = settings.periodSeconds
+            preferences[KEY_MOD_BANDS] = settings.bandMask
         }
     }
 

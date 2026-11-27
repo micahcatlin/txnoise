@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -31,7 +32,8 @@ import androidx.compose.ui.unit.sp
 fun PresetButtonRow(
     activePresetIndex: Int, // -1 for Custom, 0-4 for presets
     onPresetSelected: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    verticalPadding: Dp = 12.dp,
 ) {
     val presets = listOf("WHITE", "PINK", "BROWN", "BLUE", "GREY")
 
@@ -39,7 +41,7 @@ fun PresetButtonRow(
         horizontalArrangement = Arrangement.SpaceEvenly,
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 12.dp)
+            .padding(vertical = verticalPadding)
     ) {
         presets.forEachIndexed { index, name ->
             val isActive = activePresetIndex == index

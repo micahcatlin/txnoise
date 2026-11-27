@@ -17,6 +17,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.*
@@ -28,6 +30,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.noisemask.audio.Modulation
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.example.noisemask.data.AudioSettingsRepository
@@ -37,6 +40,9 @@ import com.example.noisemask.theme.NoiseMaskTheme
 import com.example.noisemask.ui.DeterministicUi
 import com.example.noisemask.ui.FaderView
 import com.example.noisemask.ui.LocalDeterministicUi
+import com.example.noisemask.ui.ModulationBandToggle
+import com.example.noisemask.ui.ModulationPanel
+import com.example.noisemask.ui.SpectrumDisplayView
 import com.example.noisemask.ui.OledDisplayView
 import com.example.noisemask.ui.PlayButton
 import com.example.noisemask.ui.StopButton
@@ -69,6 +75,7 @@ class MainActivity : ComponentActivity() {
                 for (i in 0 until 7) {
                     audioService?.updateFader(i, savedSettings.faderGains[i])
                 }
+                audioService?.setModulation(savedSettings.modulation)
                 audioService?.setPlaybackActive(savedSettings.isPlaying)
             }
         }
@@ -142,6 +149,15 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/**
+ * Approximate height of everything in the console except the fader tracks, used to size the
+ * tracks to the screen: console padding, OLED, spectrum, presets, fader labels and readouts,
+ * band toggles, Modulation panel and Start/Stop.
+ */
+private val NON_FADER_HEIGHT = 640.dp
+private val MAX_FADER_TRACK = 180.dp
+private val MIN_FADER_TRACK = 120.dp
+
 @Composable
 fun MixerConsoleScreen(
     service: AudioService,
@@ -149,40 +165,66 @@ fun MixerConsoleScreen(
 ) {
     val coroutineScope = rememberCoroutineScope()
     var persistenceJob by remember { mutableStateOf<Job?>(null) }
+    var modulationSaveJob by remember { mutableStateOf<Job?>(null) }
 
     val isPlaying by service.isPlaying.collectAsState()
     val activePresetIndex by service.activePreset.collectAsState()
     val faderGains by service.faderGains.collectAsState()
+    val effectiveGains by service.effectiveGains.collectAsState()
+    val modulation by service.modulation.collectAsState()
+    val deterministic = LocalDeterministicUi.current
 
     val activePresetName = remember(activePresetIndex) {
         if (activePresetIndex in 0..4) arrayOf("White", "Pink", "Brown", "Blue", "Grey")[activePresetIndex] else "Custom"
     }
 
+    // The spectrum shows what is playing: fader gains plus any Modulation swing.
+    val spectrumGains = when {
+        !isPlaying -> faderGains
+        deterministic -> Modulation.effectiveGainsAt(faderGains, modulation, DeterministicUi.FROZEN_MODULATION_SECONDS)
+        else -> effectiveGains
+    }
+
+    fun saveModulation(debounce: Boolean) {
+        modulationSaveJob?.cancel()
+        modulationSaveJob = coroutineScope.launch {
+            if (debounce) delay(200L)
+            repository.saveModulation(service.modulation.value)
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxHeight().widthIn(max = 380.dp)) {
+        // Fader tracks shrink on short screens. If even the minimum doesn't fit (a tablet in
+        // landscape), spacing tightens too; if it still doesn't fit, the console scrolls.
+        val compact = maxHeight - NON_FADER_HEIGHT < MIN_FADER_TRACK
+        val trackHeight = (maxHeight - NON_FADER_HEIGHT).coerceIn(MIN_FADER_TRACK, MAX_FADER_TRACK)
+        val gap = if (compact) 8.dp else 16.dp
+        val screenHeight = maxHeight
+
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .fillMaxHeight()
-            .widthIn(max = 380.dp)
-            .padding(16.dp)
+            .verticalScroll(rememberScrollState())
+            .heightIn(min = screenHeight)
+            .padding(horizontal = 16.dp, vertical = if (compact) 8.dp else 16.dp)
             .shadow(12.dp, shape = RoundedCornerShape(16.dp), clip = false)
             .clip(RoundedCornerShape(16.dp))
             .background(Brush.verticalGradient(listOf(Color(0xFFE5E5EA), Color(0xFFC7C7CC), Color(0xFFAEAEB2))))
             .border(1.5.dp, Color(0xFFFFFFFF).copy(alpha = 0.4f), RoundedCornerShape(16.dp))
-            .padding(16.dp)
+            .padding(horizontal = 16.dp, vertical = if (compact) 12.dp else 16.dp)
     ) {
         OledDisplayView(isPlaying, activePresetName, modifier = Modifier.shadow(4.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).border(2.dp, Color(0xFF3A3A3C), RoundedCornerShape(8.dp)))
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(gap))
 
-        com.example.noisemask.ui.SpectrumDisplayView(
-            filters = service.audioGraph.filters,
-            faderGains = faderGains,
+        SpectrumDisplayView(
+            gains = spectrumGains,
             modifier = Modifier.height(100.dp).fillMaxWidth().shadow(4.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).background(Color.Black).border(2.dp, Color(0xFF3A3A3C), RoundedCornerShape(8.dp)).padding(4.dp)
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(gap))
 
-        PresetButtonRow(activePresetIndex = activePresetIndex, onPresetSelected = { index ->
+        PresetButtonRow(activePresetIndex = activePresetIndex, verticalPadding = if (compact) 8.dp else 12.dp, onPresetSelected = { index ->
             service.applyPreset(index)
             coroutineScope.launch {
                 repository.saveActivePreset(index)
@@ -196,30 +238,53 @@ fun MixerConsoleScreen(
             val faderLabels = listOf("60Hz", "150Hz", "400Hz", "1kHz", "2.5kHz", "6kHz", "14kHz")
             for (i in 0 until 7) {
                 var localGain by remember(faderGains[i]) { mutableStateOf(faderGains[i]) }
-                
-                FaderView(
-                    label = faderLabels[i],
-                    modifier = Modifier.testTag("fader_$i"),
-                    value = localGain,
-                    onValueChange = { newValue ->
-                        localGain = newValue
-                        service.updateFader(i, newValue)
-                        persistenceJob?.cancel()
-                        persistenceJob = coroutineScope.launch {
-                            delay(200L)
-                            repository.saveFaderGains(service.faderGains.value)
-                            repository.saveActivePreset(service.activePreset.value)
+
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    FaderView(
+                        label = faderLabels[i],
+                        modifier = Modifier.testTag("fader_$i"),
+                        trackHeight = trackHeight,
+                        value = localGain,
+                        onValueChange = { newValue ->
+                            localGain = newValue
+                            service.updateFader(i, newValue)
+                            persistenceJob?.cancel()
+                            persistenceJob = coroutineScope.launch {
+                                delay(200L)
+                                repository.saveFaderGains(service.faderGains.value)
+                                repository.saveActivePreset(service.activePreset.value)
+                            }
                         }
-                    }
-                )
+                    )
+                    ModulationBandToggle(
+                        bandLabel = faderLabels[i],
+                        enabled = modulation.isBandEnabled(i),
+                        modulationOn = modulation.enabled,
+                        onToggle = { on ->
+                            service.setModulationBand(i, on)
+                            saveModulation(debounce = false)
+                        },
+                        modifier = Modifier.padding(top = 4.dp).testTag("mod_band_$i"),
+                    )
+                }
             }
         }
 
+        Spacer(modifier = Modifier.height(12.dp))
+
+        ModulationPanel(
+            settings = modulation,
+            onEnabledChange = { service.setModulationEnabled(it); saveModulation(debounce = false) },
+            onDepthChange = { service.setModulationDepth(it); saveModulation(debounce = true) },
+            onPeriodChange = { service.setModulationPeriod(it); saveModulation(debounce = true) },
+        )
+
         Spacer(modifier = Modifier.weight(1.0f))
 
-        Row(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp, start = 16.dp, end = 16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp, start = 16.dp, end = 16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             StopButton(isPlaying = isPlaying, modifier = Modifier.testTag("transport_stop"), onClick = { service.setPlaybackActive(false); coroutineScope.launch { repository.savePlaybackState(false) } })
             PlayButton(isPlaying = isPlaying, modifier = Modifier.testTag("transport_play"), onClick = { service.setPlaybackActive(true); coroutineScope.launch { repository.savePlaybackState(true) } })
         }
+    }
     }
 }
