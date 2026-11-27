@@ -11,14 +11,17 @@ The application uses an **Offline-First** model where the audio is generated and
 ```mermaid
 graph TD
     A[Stored Audio Texture (5s White Noise Buffer)] -->|Continuous Loop| B[DSP Audio Graph]
-    B --> C1[Band 1: Peaking EQ (60 Hz)]
+    B --> HR[Headroom (-25 dB, fixed)]
+    HR --> C1[Band 1: Peaking EQ (60 Hz)]
     C1 --> C2[Band 2: Peaking EQ (150 Hz)]
     C2 --> C3[Band 3: Peaking EQ (400 Hz)]
     C3 --> C4[Band 4: Peaking EQ (1 kHz)]
     C4 --> C5[Band 5: Peaking EQ (2.5 kHz)]
     C5 --> C6[Band 6: Peaking EQ (6 kHz)]
     C6 --> C7[Band 7: Peaking EQ (14 kHz)]
-    C7 -->|Continuous Float Stream| H[AudioTrack Output]
+    C7 --> S[Safety Low-Pass (12 kHz, 6th order, fixed)]
+    S -->|Continuous Float Stream| H[AudioTrack Output]
+    L[Modulation LFO] -.->|Per-block gain offsets for enabled bands| B
     
     I[Compose UI Screen] -->|State Flows| J[Foreground Audio Service]
     J -->|Dynamic Coefficient Updates| B
@@ -29,12 +32,13 @@ graph TD
 ### Components:
 1. **Foreground Service**: Orchestrates the lifetime of the audio thread and manages a Media Notification, enabling background audio playback even when the screen is locked or the application is in the background.
 2. **Audio Synthesis Thread**: A dedicated high-priority Kotlin thread that continuously loops the *Stored Audio Texture* through the DSP graph and writes the resulting PCM samples into a streaming `AudioTrack`.
-3. **DSP Graph**: A series of seven biquad filter nodes configured in series. Filter coefficients are calculated dynamically on the fly whenever the UI faders are moved or a preset is loaded.
+3. **DSP Graph**: A series of seven biquad filter nodes configured in series. Filter coefficients are calculated dynamically on the fly whenever the UI faders are moved or a preset is loaded, and once per audio block for the bands that Modulation is moving (§2.5).
 4. **Jetpack Compose UI**: A fully simulated Teenage Engineering TX-6 mixing panel.
 5. **DataStore**: Simple, modern persistence using Preferences DataStore to save/restore:
    - Slider gains (7 floats in dB, range: -15.0 to +15.0)
    - Play/pause state
    - Active preset index (-1 for Custom, 0-4 for presets)
+   - Modulation settings: on/off, depth, period, and which of the 7 bands it moves (§2.5)
 
 
 ---
@@ -108,6 +112,108 @@ in `AudioService.presetConfigurations`:
 Moving any fader so the gains no longer match a preset exactly switches the display to
 **Custom** (preset index $-1$).
 
+Presets set only the fader gains. They don't change any Modulation setting, and
+Modulation never affects which preset is shown, because presets are matched against the
+faders' set values (§2.5).
+
+### 2.5 Modulation (LFO)
+**Modulation** slowly sweeps the gain of selected bands up and down around their fader
+settings, so the noise gently changes color over time instead of staying fixed. It is
+driven by a low-frequency oscillator (LFO).
+
+**Controls** (UI in §3.6):
+
+| Control          | Range                       | Default | Meaning |
+|------------------|-----------------------------|---------|---------|
+| `MOD` toggle     | on / off                    | off     | Turns Modulation on or off for all bands |
+| Band toggles (7) | on / off per band           | all on  | Which bands Modulation moves |
+| `DEPTH` slider   | 0 – 6 dB                    | 3 dB    | How far each band swings above and below its fader setting |
+| `PERIOD` slider  | 4 – 120 s, logarithmic      | 20 s    | Time for one full cycle |
+
+**Gain of each band.** For band $i$ ($i = 0 \dots 6$, 60 Hz to 14 kHz) with fader setting
+$G_i$, at playback time $t$:
+
+$$G_i^{\text{eff}}(t) = \text{clamp}\left(G_i + D \cdot \sin\left(\frac{2\pi t}{T} - \frac{2\pi i}{7}\right),\ -15,\ +15\right)\ \text{dB}$$
+
+where $D$ is the depth and $T$ the period. A band whose toggle is off, or every band
+when `MOD` is off, uses $G_i$ unchanged.
+
+- **Rolling wave.** Each band lags its lower neighbor by $1/7$ of a cycle, so the peak
+  of the boost travels from the low bands to the high bands and wraps around, rather
+  than every band rising and falling together. The phase offsets are fixed: `PERIOD`
+  is the only timing control.
+- **Fader settings are untouched.** Modulation never changes the stored fader gains,
+  the knob positions or the dB readouts. Moving a fader during Modulation moves the
+  center that band swings around.
+- **Clamping.** Swings are clamped to the faders' $\pm 15$ dB range, so a band set near
+  the top or bottom swings less on that side.
+
+**Where it runs.** The audio thread computes $G_i^{\text{eff}}$ once per block (512
+samples, about 11.6 ms) and updates those bands' coefficients before processing the
+block. Even the largest step this produces is far too small to hear as zipper noise:
+at the fastest setting (6 dB depth, 4 s period) a band moves at most
+$2\pi \cdot 6 / 4 \cdot 0.0116 \approx 0.11$ dB per block.
+
+**Timing.** $t$ is counted in audio samples, so it advances only while playing. It
+resets to 0 when playback starts, and the depth ramps in from zero over 1 s. While
+stopped, the effective gains are the fader settings. Turning `MOD` on or off ramps $D$
+from or to zero over 1 s, so the sound never jumps. Turning a single band on or off
+ramps it the same way. Changing `DEPTH` or `PERIOD` takes effect at once, and a `PERIOD` change
+keeps the current phase (it changes the speed, not the position in the cycle), so it
+doesn't jump either.
+
+**Shown on screen.** `AudioService` publishes the effective gains about 30 times a
+second, and the spectrum display (§3.2) draws the curve from them, so the curve moves
+with the sound while the faders stay still.
+
+**Saved settings.** Modulation settings are saved with the fader gains (DataStore keys
+`mod_enabled`, `mod_depth_db`, `mod_period_s`, and `mod_bands` as a 7-bit mask, bit 0 =
+60 Hz) and restored at launch.
+
+### 2.6 Hearing-Safety Low-Pass
+After the seven bands, every sample passes through a fixed low-pass filter
+(`AudioGraph.safetyFilters`). No setting changes it, and it is always on.
+
+- **Filter:** 6th-order Butterworth, $f_c = 12\text{ kHz}$, built from three RBJ low-pass
+  biquads with $Q = 1/(2\sin((2k+1)\pi/12))$ for $k = 0, 1, 2$ (0.518, 0.707, 1.932).
+- **Response:** flat to about 10 kHz ($-0.1$ dB), $-3$ dB at 12 kHz, about $-16$ dB at
+  14 kHz, $-24$ dB at 15 kHz and $-56$ dB at 18 kHz.
+- **Why:** the noise texture is flat up to 22.05 kHz, so without this stage about 32 %
+  of White's power was above 15 kHz, more than any labeled band. With it, that share is
+  about 0.02 %, and in every preset and fader setting the power above 15 kHz is at least
+  20 dB below the loudest labeled band.
+- **Order in the chain:** it runs last, so it would also remove high harmonics if a stage
+  ever hit the $\pm 2$ clamp in `BiquadFilter.process`. Since the headroom stage (§2.7)
+  was added, no setting does.
+- **Effect on the 14 kHz fader:** that band now mostly shapes 9–12 kHz. Its centre is
+  about 16 dB down after the low-pass.
+
+`OutputSpectrumTest` checks all of this by rendering audio through the graph and
+measuring it with an FFT (Welch's method). It tests that each fader raises its own
+band, that a full-scale tone at maximum boost comes out without harmonics, the low-pass response, and the
+power above 15 kHz for every preset and the worst-case settings. It prints a table of
+power per band.
+
+### 2.7 Headroom
+The noise texture already reaches full scale ($\pm 1.0$), so before this stage any boost
+clipped at the device. Blue clipped 31 % of its samples and All +15 clipped 49 %, and the
+clipping put high-frequency energy back above the safety low-pass (§2.6). `AudioGraph`
+now multiplies every sample by a fixed `HEADROOM_DB` $= 25$ dB of attenuation
+(gain $\approx 0.056$) before the EQ.
+
+- **Sizing:** with no headroom, the worst linear peak over every fader setting tested is
+  about $14.5$ ($+23.2$ dBFS), at 60 Hz $-15$ dB with all other bands $+15$ dB. 25 dB of
+  attenuation brings it to $0.81$ ($-1.8$ dBFS). The largest value inside any stage is
+  $1.08$, well below the $\pm 2$ clamp in `BiquadFilter.process`. So nothing clips, and the
+  chain stays linear at every setting.
+- **Cost:** everything is 25 dB quieter in digital terms. White is about $-29$ dB
+  relative to a full-scale sine. Listeners make up the difference with the device volume,
+  which keeps the loudest setting under the system volume limits.
+- **Tested by** `OutputHeadroomTest`. It renders the full 5 s loop for all 128
+  combinations of faders at $\pm 15$ dB, the presets, each band alone at $+15$, and
+  200 random settings. It requires every output peak to be below $-1$ dBFS and every
+  stage to be below the clamp.
+
 ---
 
 ## 3. UI/UX Design & Aesthetic Specifications
@@ -129,13 +235,16 @@ The entire visual canvas will capture the physical design language of Teenage En
                                                            |
 +-----------------------------------------------------------+
   FADERS                                                   |
+   60Hz 150Hz 400Hz 1kHz 2.5kHz 6kHz 14kHz                 |
     | |   | |   | |   | |   | |   | |   | |                 |
     | |   | |   | |   | |   | |   | |   | |    Recessed     |
     |0|   |0|   |0|   |0|   |0|   |0|   |0|--  Tracks       |
     | |   | |   | |   | |   | |   | |   | |                 |
-    | |   | |   | |   | |   | |   | |   | |                 |
-                                                           |
-   60Hz 150Hz 400Hz 1kHz 2.5kHz 6kHz 14kHz                 |
+   +0.0  +0.0  +0.0  +0.0  +0.0  +0.0  +0.0                |
+    (o)   (o)   (o)   (o)   (o)   (o)   (o)   Band toggles  |
++-----------------------------------------------------------+
+  [MOD o]   DEPTH  ======o==========   3.0dB               |
+            PERIOD ========o========     20s               |
 +-----------------------------------------------------------+
                                                                    |
                       (( START/STOP ))                     |
@@ -152,11 +261,11 @@ The entire visual canvas will capture the physical design language of Teenage En
   - **Text**: Custom monospaced pixel fonts displaying the active preset name, the playback state and a running clock (e.g. `TIME: 02:41`) in the top-right corner.
 
 ### 3.2 Spectrum Display (Filter Effect)
-- **Layout**: A second simulated OLED display, $200 	imes 100$ virtual pixels, positioned directly below the Status OLED display.
-- **Canvas Resolution**: $200 	imes 100$ virtual pixels.
-- **Content**: A cartesian plot showing the cumulative effect of all configured filters.
+- **Layout**: A second simulated OLED display, $200 \times 100$ virtual pixels, positioned directly below the Status OLED display.
+- **Canvas Resolution**: $200 \times 100$ virtual pixels.
+- **Content**: A cartesian plot showing the cumulative effect of all configured filters. While Modulation is moving bands (§2.5), the curve is drawn from the effective gains and moves with the sound.
 - **Axes**:
-    - **X-axis**: Logarithmic scale from $0	ext{ Hz}$ to $15	ext{ kHz}$.
+    - **X-axis**: Logarithmic scale from $0\text{ Hz}$ to $15\text{ kHz}$.
     - **Y-axis**: Represents the cumulative gain/attenuation at each frequency.
 - **Visual Style**:
     - **Type**: A continuous line plot quantized to the virtual pixel grid.
@@ -165,6 +274,11 @@ The entire visual canvas will capture the physical design language of Teenage En
 - **Interaction**: Non-interactive; purely informational.
 
 ### 3.3 Dynamic Sliders (Faders)
+- **Height**: The track is 180 dp tall when the screen has room, and shrinks to no less
+  than 120 dp so the console, including the Modulation controls (§3.6), fits on short
+  screens. When even 120 dp tracks don't fit, as on a tablet in landscape, the spacing
+  between the console's sections and around its edges tightens too. If it still doesn't
+  fit, the console scrolls vertically.
 - **Visuals**: Recessed dark-grey tracks with heavy inner drop shadows to make them feel carved out of the aluminum metal sheet. The knob cap will be rendered as a cylindrical silver fader with horizontal knurling.
 - **Tick Marks**: A crisp, thin line at the **$0\text{ dB}$ center point**, labeled clearly with `0 dB` on the side.
 - **Animation**: When a preset button is tapped, faders animate rapidly to their target values using Compose's `animateFloatAsState` (approx. $300\text{ ms}$ duration with `FastOutSlowInEasing`).
@@ -178,6 +292,27 @@ The entire visual canvas will capture the physical design language of Teenage En
 - **Aesthetic**: Styled exactly like the round orange silicon buttons on the TX-6.
 - **Active State**: When turned "On", the button emits an orange radial outer glow, and its physical state is visibly depressed. When "Off", the button appears raised with a subtle top-lighting edge highlights.
 
+### 3.6 Modulation Controls
+Behavior is specified in §2.5. The controls sit in two places:
+
+- **Band toggles**: a row of 7 small round LED buttons, one directly under each fader's
+  dB readout. Lit orange when that band is enabled for Modulation, dark when not. They
+  stay tappable while `MOD` is off; when `MOD` is off, lit LEDs are drawn dimmed to show
+  they have no effect yet.
+- **Modulation panel**: below the faders and above Start/Stop, full console width.
+  - **`MOD` button** on the left, styled like the preset buttons with the same orange
+    LED dot, lit while Modulation is on.
+  - **`DEPTH` and `PERIOD`**: two horizontal sliders stacked to the right of `MOD`, with
+    the label on the left and the value on the right (`3.0dB`, `20s`). They use the
+    faders' recessed track and silver knob, turned sideways and smaller. Both stay
+    adjustable while `MOD` is off.
+- **Accessibility and tests**: each control has a content description (for example
+  "60Hz modulation", "Modulation depth") and a stable test tag (`mod_band_0`…`mod_band_6`,
+  `mod_toggle`, `mod_depth`, `mod_period`). The sliders support the semantics
+  `setProgress` action, like the faders.
+- **OLED**: unchanged. The lit `MOD` LED and the moving spectrum curve show that
+  Modulation is running.
+
 ---
 
 ## 4. Engineering & Implementation Checklist
@@ -186,14 +321,16 @@ The entire visual canvas will capture the physical design language of Teenage En
   - `NoiseGenerator.kt` (Generates the 5s loopable PCM texture).
   - `BiquadFilter.kt` (Direct Form I difference equations, coefficient updates).
   - `AudioGraph.kt` (Chains 7 filters together and streams float arrays).
+  - `Modulation.kt` (Settings data class and the pure function computing effective gains from settings, fader gains and time; unit tested).
 - [ ] **Background Framework**:
   - `AudioService.kt` (Foreground Service running the low-latency thread).
   - `NotificationHelper.kt` (Builds media control style background notification).
 - [ ] **State & Storage**:
-  - `AudioSettingsRepository.kt` (DataStore save/load of gains, preset, and playback state).
+  - `AudioSettingsRepository.kt` (DataStore save/load of gains, preset, playback state, and Modulation settings).
 - [ ] **UI Layer**:
   - `OledDisplayView.kt` (Monochrome canvas rendering at 200x100 virtual pixels, draws pixel text)
   - `SpectrumDisplayView.kt` (New: Monochrome canvas rendering for the filter spectrum effect)
   - `FaderView.kt` (Custom canvas fader with 3D shadows and metallic gradient knobs)
   - `PresetButtonRow.kt` (Mechanical depressable buttons with orange LED indicator dots)
+  - `ModulationControls.kt` (Band LED toggles, `MOD` button, and the horizontal `DEPTH` and `PERIOD` sliders)
   - `PowerToggleButton.kt` (Teenage Engineering style tactile glowing circular button)

@@ -91,6 +91,8 @@ freshly installed app and captures these screens on each device:
 | 08 | `08_preset_grey.png`        | GREY preset                                                      |
 | 09 | `09_custom.png`             | Starting from GREY, faders 1 and 7 set to fixed custom values; OLED shows CUSTOM |
 | 10 | `10_custom_after_relaunch.png` | App closed and relaunched: all 7 fader values restored        |
+| 11 | `11_modulation.png`         | Band toggles 2 and 6 turned off, DEPTH 6 dB, PERIOD 10 s, MOD on, playing; spectrum drawn at the frozen Modulation time |
+| 12 | `12_modulation_after_relaunch.png` | Stopped, app closed and relaunched: all Modulation settings restored |
 
 Screenshots cover the **full emulator screen**, including the status and navigation
 bars and system dialogs. They are taken with `UiAutomation.takeScreenshot()`, not
@@ -267,6 +269,7 @@ are the sources of variation and how each is controlled.
 | Source of variation                         | Where                          | Planned change                                          |
 |---------------------------------------------|--------------------------------|---------------------------------------------------------|
 | OLED elapsed-time counter ticks every second | `OledDisplayView`              | Freeze the counter at a fixed value in screenshot mode  |
+| Modulation moves the spectrum curve over time | `MixerConsoleScreen`, `SpectrumDisplayView` | In screenshot mode, draw the curve from the effective gains at a fixed time (5 s, full depth) instead of the live values |
 | Fader positions set by touch drags           | `FaderView`                    | Add a semantics `setProgress` action, so tests (and accessibility services) can set exact values |
 | Controls can't be found by tests             | Preset, fader, transport composables | Add stable `testTag`s, e.g. `preset_pink`, `fader_3`, `transport_play` |
 
@@ -277,7 +280,7 @@ a debuggable build, so release builds can never enter it. Audio keeps playing
 normally in screenshot mode. Only what the UI *draws* is fixed.
 
 The noise texture itself (`NoiseGenerator`) already uses a fixed seed, and the
-spectrum curve is computed from fader gains only, so neither needs changes.
+spectrum curve depends only on fader gains and Modulation settings once the Modulation time is frozen, so neither needs further changes.
 
 ---
 
