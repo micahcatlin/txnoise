@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -117,12 +118,12 @@ class ScreenshotTour {
 
         capture("02_stopped")
 
-        compose.onNodeWithTag("transport_play").performClick()
+        click("transport_play")
         capture("03_playing")
-        compose.onNodeWithTag("transport_stop").performClick()
+        click("transport_stop")
 
         listOf("white", "pink", "brown", "blue", "grey").forEachIndexed { i, preset ->
-            compose.onNodeWithTag("preset_$preset").performClick()
+            click("preset_$preset")
             capture("%02d_preset_%s".format(4 + i, preset))
         }
 
@@ -130,9 +131,33 @@ class ScreenshotTour {
         setFader(6, -9f)
         capture("09_custom")
 
-        // The app saves fader changes after a 200 ms debounce, which runs on the Compose test
-        // clock: advance it so the save starts, then give DataStore real time to write. Then
-        // fully stop the audio service so the relaunch has to restore everything from DataStore.
+        scenario = relaunch(scenario)
+        capture("10_custom_after_relaunch")
+
+        // 11: Modulation on while playing, with the 150 Hz and 6 kHz bands left out. Screenshot
+        // mode draws the spectrum at a fixed point in the Modulation cycle.
+        click("mod_band_1")
+        click("mod_band_5")
+        setSlider("mod_depth", 6f)
+        setSlider("mod_period", 10f)
+        click("mod_toggle")
+        click("transport_play")
+        capture("11_modulation")
+
+        // 12: stopped, then relaunched: all Modulation settings restored.
+        click("transport_stop")
+        scenario = relaunch(scenario)
+        capture("12_modulation_after_relaunch")
+        scenario.close()
+    }
+
+    /**
+     * Lets debounced saves finish (the app saves slider changes after a 200 ms debounce, which
+     * runs on the Compose test clock, so advance it and then give DataStore real time to
+     * write), stops the audio service so nothing survives in memory,
+     * and launches the app again, which must restore everything from DataStore.
+     */
+    private fun relaunch(scenario: ActivityScenario<MainActivity>): ActivityScenario<MainActivity> {
         compose.mainClock.advanceTimeBy(1_000)
         compose.waitForIdle()
         Thread.sleep(1_000)
@@ -141,28 +166,38 @@ class ScreenshotTour {
         }
         scenario.close()
         Thread.sleep(1_500)
+        return launchApp().also { waitForConsole() }
+    }
 
-        scenario = launchApp()
-        waitForConsole()
-        capture("10_custom_after_relaunch")
-        scenario.close()
+    /** Clicks a control, scrolling the console first if it is off screen. */
+    private fun click(tag: String) {
+        compose.onNodeWithTag(tag).performScrollTo().performClick()
+    }
+
+    private fun setSlider(tag: String, value: Float) {
+        compose.onNodeWithTag(tag).performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(value) }
     }
 
     /**
      * On first launch the dialog can appear before the console's first frame. Poll the screen
-     * until the (dimmed) console panel is visible below the dialog: the area there is
-     * near-black until the console draws.
+     * until the (dimmed) console panel is visible below the dialog: that area is near-black
+     * until the console draws.
      */
     private fun waitUntilConsoleDrawnBehindDialog() {
-        val deadline = System.currentTimeMillis() + 15_000
+        val deadline = System.currentTimeMillis() + 30_000
         while (System.currentTimeMillis() < deadline) {
             // The Compose test clock drives frames, so keep advancing it while we wait.
             runCatching { compose.mainClock.advanceTimeBy(100) }
             val shot = instrumentation.uiAutomation.takeScreenshot()
             if (shot != null) {
-                val pixel = shot.getPixel(shot.width / 2, (shot.height * 0.80).toInt())
+                // Brightest pixel along the middle of a row near the bottom: the console's grey
+                // panel shows up somewhere along it, whatever controls sit at the exact center.
+                val y = (shot.height * 0.80).toInt()
+                val luminance = (shot.width * 3 / 10 until shot.width * 7 / 10 step 4).maxOf { x ->
+                    val pixel = shot.getPixel(x, y)
+                    (android.graphics.Color.red(pixel) + android.graphics.Color.green(pixel) + android.graphics.Color.blue(pixel)) / 3
+                }
                 shot.recycle()
-                val luminance = (android.graphics.Color.red(pixel) + android.graphics.Color.green(pixel) + android.graphics.Color.blue(pixel)) / 3
                 if (luminance > 30) {
                     Thread.sleep(500)
                     return
@@ -235,13 +270,18 @@ class ScreenshotTour {
         )
 
     private fun waitForConsole() {
-        compose.waitUntil(15_000) {
-            compose.onAllNodesWithTag("transport_play").fetchSemanticsNodes().isNotEmpty()
+        // Right after launch Compose may not have a window yet, or a system "isn't responding"
+        // dialog may hold focus; both make the lookup throw, so keep polling.
+        compose.waitUntil(30_000) {
+            dismissAnrDialog()
+            runCatching {
+                compose.onAllNodesWithTag("transport_play").fetchSemanticsNodes().isNotEmpty()
+            }.getOrDefault(false)
         }
     }
 
     private fun setFader(index: Int, gainDb: Float) {
-        compose.onNodeWithTag("fader_$index").performSemanticsAction(SemanticsActions.SetProgress) { it(gainDb) }
+        compose.onNodeWithTag("fader_$index").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(gainDb) }
     }
 
     private fun capture(name: String, composeIdle: Boolean = true) {
