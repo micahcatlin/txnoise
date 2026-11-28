@@ -1,5 +1,6 @@
 package io.github.micahcatlin.txnoise.service
 
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.media.AudioAttributes
@@ -7,17 +8,23 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import android.os.Binder
 import android.os.IBinder
+import android.support.v4.media.MediaMetadataCompat
+import android.support.v4.media.session.MediaSessionCompat
+import android.support.v4.media.session.PlaybackStateCompat
 import android.util.Log
+import io.github.micahcatlin.txnoise.MainActivity
 import io.github.micahcatlin.txnoise.audio.AudioGraph
 import io.github.micahcatlin.txnoise.audio.ModulationEngine
 import io.github.micahcatlin.txnoise.audio.ModulationSettings
 import io.github.micahcatlin.txnoise.audio.NoiseGenerator
+import io.github.micahcatlin.txnoise.data.AudioSettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlin.concurrent.thread
 
 class AudioService : Service() {
@@ -25,7 +32,29 @@ class AudioService : Service() {
     private val serviceJob = SupervisorJob()
     private val serviceScope = CoroutineScope(Dispatchers.Main + serviceJob)
 
+    /**
+     * Saves the play state. Not cancelled in [onDestroy], so a save started just before the
+     * service ends (for example by the notification's Close action) still completes. One
+     * thread at a time, so saves reach DataStore in the order playback changed.
+     */
+    private val saveScope = CoroutineScope(Dispatchers.IO.limitedParallelism(1) + SupervisorJob())
+    private val repository by lazy { AudioSettingsRepository(applicationContext) }
+
     private lateinit var notificationHelper: NotificationHelper
+    private lateinit var mediaSession: MediaSessionCompat
+    private lateinit var interruptions: PlaybackInterruptions
+    private var publishedPresetName: String? = null
+
+    /** For in-process media controllers, such as the instrumented tests. */
+    val sessionToken: MediaSessionCompat.Token get() = mediaSession.sessionToken
+
+    /** Commands from the media session: notification, lock screen, headset buttons. */
+    internal val sessionCallback = object : MediaSessionCompat.Callback() {
+        override fun onPlay() = setPlaybackActive(true)
+        // The app has no separate pause: Pause and Stop both stop playback (§2.8).
+        override fun onPause() = setPlaybackActive(false)
+        override fun onStop() = setPlaybackActive(false)
+    }
     val audioGraph: AudioGraph by lazy { AudioGraph(sampleRate.toDouble()) }
 
     private var playbackThread: Thread? = null
@@ -72,9 +101,21 @@ class AudioService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        notificationHelper = NotificationHelper(this)
+        mediaSession = MediaSessionCompat(this, "TX-NOISE").apply {
+            setCallback(sessionCallback)
+            setSessionActivity(
+                PendingIntent.getActivity(
+                    this@AudioService, 0, Intent(this@AudioService, MainActivity::class.java),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+            )
+            isActive = true
+        }
+        notificationHelper = NotificationHelper(this, mediaSession.sessionToken)
+        interruptions = PlaybackInterruptions(this) { setPlaybackActive(false) }
         NoiseGenerator.initialize()
         applyPreset(0, saveToState = false)
+        publishSessionState()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -92,8 +133,20 @@ class AudioService : Service() {
 
     override fun onBind(intent: Intent?): IBinder = binder
 
+    /**
+     * Starts or stops playback, whatever asked for it: the app's buttons, the media session,
+     * the notification, or an interruption. Starting needs audio focus; if it is denied,
+     * playback stays stopped. The resulting state is always saved (§2.8).
+     */
     fun setPlaybackActive(active: Boolean) {
-        if (isPlayingActive == active) return
+        if (isPlayingActive == active) {
+            savePlaybackState(active)
+            return
+        }
+        if (active && !interruptions.begin()) {
+            savePlaybackState(false)
+            return
+        }
         isPlayingActive = active
         _isPlaying.value = active
 
@@ -101,9 +154,44 @@ class AudioService : Service() {
             startPlayback()
             startForeground(NotificationHelper.NOTIFICATION_ID, notificationHelper.buildNotification(true, getActivePresetName()))
         } else {
+            interruptions.end()
             stopPlayback()
             notificationHelper.updateNotification(false, getActivePresetName())
             stopForeground(STOP_FOREGROUND_DETACH)
+        }
+        publishSessionState()
+        savePlaybackState(active)
+    }
+
+    private fun savePlaybackState(playing: Boolean) {
+        saveScope.launch { repository.savePlaybackState(playing) }
+    }
+
+    /** Publishes the play state, and the preset name when it has changed, to the media session. */
+    private fun publishSessionState() {
+        val playing = isPlayingActive
+        mediaSession.setPlaybackState(
+            PlaybackStateCompat.Builder()
+                .setActions(
+                    PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PAUSE or
+                        PlaybackStateCompat.ACTION_PLAY_PAUSE or PlaybackStateCompat.ACTION_STOP
+                )
+                .setState(
+                    if (playing) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED,
+                    PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN,
+                    if (playing) 1f else 0f,
+                )
+                .build()
+        )
+        val presetName = getActivePresetName()
+        if (presetName != publishedPresetName) {
+            mediaSession.setMetadata(
+                MediaMetadataCompat.Builder()
+                    .putString(MediaMetadataCompat.METADATA_KEY_TITLE, "TX-NOISE")
+                    .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, presetName)
+                    .build()
+            )
+            publishedPresetName = presetName
         }
     }
 
@@ -122,6 +210,7 @@ class AudioService : Service() {
             }
         }
         _activePreset.value = matchesPresetIndex
+        if (::mediaSession.isInitialized && getActivePresetName() != publishedPresetName) publishSessionState()
 
         // While playing, the audio thread applies gains each block (with any Modulation).
         if (!isPlayingActive) {
@@ -138,6 +227,7 @@ class AudioService : Service() {
         if (presetIndex !in presetConfigurations.indices) return
         
         _activePreset.value = presetIndex
+        if (::mediaSession.isInitialized && getActivePresetName() != publishedPresetName) publishSessionState()
         val targetGains = presetConfigurations[presetIndex].clone()
         _faderGains.value = targetGains
 
@@ -226,7 +316,9 @@ class AudioService : Service() {
     }
 
     override fun onDestroy() {
+        interruptions.end()
         stopPlayback()
+        mediaSession.release()
         serviceJob.cancel()
         super.onDestroy()
     }

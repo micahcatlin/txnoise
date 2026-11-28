@@ -282,8 +282,8 @@ fun MixerConsoleScreen(
         Spacer(modifier = Modifier.weight(1.0f))
 
         Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp, start = 16.dp, end = 16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            StopButton(isPlaying = isPlaying, modifier = Modifier.testTag("transport_stop"), onClick = { service.setPlaybackActive(false); coroutineScope.launch { repository.savePlaybackState(false) } })
-            PlayButton(isPlaying = isPlaying, modifier = Modifier.testTag("transport_play"), onClick = { service.setPlaybackActive(true); coroutineScope.launch { repository.savePlaybackState(true) } })
+            StopButton(isPlaying = isPlaying, modifier = Modifier.testTag("transport_stop"), onClick = { service.setPlaybackActive(false) })
+            PlayButton(isPlaying = isPlaying, modifier = Modifier.testTag("transport_play"), onClick = { service.setPlaybackActive(true) })
         }
     }
     }

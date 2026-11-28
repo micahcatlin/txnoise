@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.support.v4.media.session.MediaSessionCompat
 import androidx.core.app.NotificationCompat
 import io.github.micahcatlin.txnoise.MainActivity
 import io.github.micahcatlin.txnoise.R
@@ -14,7 +15,11 @@ import io.github.micahcatlin.txnoise.R
 /**
  * Handles creating notification channels and constructing the Foreground Service media notification.
  */
-class NotificationHelper(private val context: Context) {
+class NotificationHelper(
+    private val context: Context,
+    /** Links the notification to the media session, for the system media controls. */
+    private val sessionToken: MediaSessionCompat.Token,
+) {
 
     companion object {
         const val CHANNEL_ID = "txnoise_playback_channel"
@@ -105,6 +110,7 @@ class NotificationHelper(private val context: Context) {
         // Configure system media style if available
         builder.setStyle(
             androidx.media.app.NotificationCompat.MediaStyle()
+                .setMediaSession(sessionToken)
                 .setShowActionsInCompactView(0, 1)
         )
 
