@@ -30,7 +30,7 @@ graph TD
 ```
 
 ### Components:
-1. **Foreground Service**: Orchestrates the lifetime of the audio thread and manages a Media Notification, enabling background audio playback even when the screen is locked or the application is in the background.
+1. **Foreground Service**: Orchestrates the lifetime of the audio thread and manages a Media Notification, enabling background audio playback even when the screen is locked or the application is in the background. It owns the media session and stops playback when audio focus is lost or headphones are disconnected (§2.8).
 2. **Audio Synthesis Thread**: A dedicated high-priority Kotlin thread that continuously loops the *Stored Audio Texture* through the DSP graph and writes the resulting PCM samples into a streaming `AudioTrack`.
 3. **DSP Graph**: A series of seven biquad filter nodes configured in series. Filter coefficients are calculated dynamically on the fly whenever the UI faders are moved or a preset is loaded, and once per audio block for the bands that Modulation is moving (§2.5).
 4. **Jetpack Compose UI**: A simulated hardware mixing console.
@@ -214,6 +214,46 @@ now multiplies every sample by a fixed `HEADROOM_DB` $= 25$ dB of attenuation
   200 random settings. It requires every output peak to be below $-1$ dBFS and every
   stage to be below the clamp.
 
+### 2.8 Media Session and Interruptions
+Playback can be started and stopped from outside the app, and it stops by itself when
+something else needs the audio output. It never starts again by itself: only a Play
+command does that.
+
+**Media session.** `AudioService` owns a `MediaSessionCompat` (`androidx.media`) for its
+whole lifetime and links it to the playback notification. This gives the lock-screen and
+quick-settings media controls, wired and Bluetooth headset buttons, and Wear OS controls.
+
+- **Commands:** Play, Pause, Play/Pause and Stop. The app has no separate pause, so Pause
+  and Stop both stop playback, the same as the `STOP` button. All settings stay as they
+  are, so Play brings back the same sound. Modulation restarts its cycle (§2.5).
+- **State:** `PLAYING` while playing, otherwise `PAUSED`, so the system media controls
+  stay on screen with a Play button. `STOPPED` would hide them.
+- **Metadata:** title `TX-NOISE`, artist the preset name (`White` … `Grey`, or `Custom`).
+- **Not supported:** Android Auto (it needs a `MediaBrowserService`), and restarting
+  playback from a headset button after the service has ended.
+
+**Headphones disconnected.** While playing, the service listens for
+`AudioManager.ACTION_AUDIO_BECOMING_NOISY`, which the system sends when wired headphones
+are unplugged or a Bluetooth audio device disconnects. It stops playback, so the noise
+never suddenly comes out of the speaker. Reconnecting does not restart it.
+
+**Audio focus.** Before playing, the service requests audio focus (`AUDIOFOCUS_GAIN`,
+usage media). Then:
+
+| Event | Result |
+|-------|--------|
+| Request denied, for example during a phone call | Playback doesn't start |
+| `AUDIOFOCUS_LOSS`: another app starts playing media | Stop |
+| `AUDIOFOCUS_LOSS_TRANSIENT`: incoming call, voice assistant | Stop, no restart when it ends |
+| `AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK`: notification sound, navigation prompt | Keep playing; the system lowers the volume briefly |
+
+Focus is abandoned whenever playback stops. `PlaybackInterruptions` implements the focus
+and headphone handling and is unit tested.
+
+**Saved play state.** The service saves the play state (§1, DataStore) every time
+playback starts or stops, whatever caused it. So a stop from the notification, a headset
+button, a disconnect or a call is remembered, and the next launch doesn't start playing.
+
 ---
 
 ## 3. UI/UX Design & Aesthetic Specifications
@@ -325,6 +365,7 @@ Behavior is specified in §2.5. The controls sit in two places:
 - [ ] **Background Framework**:
   - `AudioService.kt` (Foreground Service running the low-latency thread).
   - `NotificationHelper.kt` (Builds media control style background notification).
+  - `PlaybackInterruptions.kt` (Audio focus and headphone-disconnect handling; stops playback, never restarts it).
 - [ ] **State & Storage**:
   - `AudioSettingsRepository.kt` (DataStore save/load of gains, preset, playback state, and Modulation settings).
 - [ ] **UI Layer**:
