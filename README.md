@@ -31,6 +31,12 @@ your settings are saved between launches.
 
 # Screenshot regression check on three emulators (phone, large phone, tablet)
 ./gradlew verifyScreenshots
+
+# Regenerate the Baseline Profile (also smoke-tests the minified release build)
+./gradlew :app:generateReleaseBaselineProfile
+
+# Export Google Play store screenshots from the golden images
+./gradlew storeScreenshots
 ```
 
 See [Screenshot regression testing](design/screenshot_testing.md) for reviewing
@@ -46,6 +52,7 @@ Or open the project folder in Android Studio and run the `app` configuration.
 | `app/src/main/java/.../service/`       | Foreground audio service and media notification       |
 | `app/src/main/java/.../data/`          | Settings persistence (Jetpack DataStore)              |
 | `app/src/main/java/.../ui/`            | Compose UI: faders, presets, OLED and spectrum views  |
+| `baselineprofile/`                     | Baseline Profile generator and startup benchmark      |
 | `design/`                              | Design documents                                      |
 
 ## Design documents
@@ -53,6 +60,8 @@ Or open the project folder in Android Studio and run the `app` configuration.
 - [Technical design](design/design_doc.md): DSP, UI and architecture
 - [Screenshot regression testing](design/screenshot_testing.md): golden-image
   tests on emulators: how to run them, review diffs and compare runs
+- [Release build](design/release_build.md): code shrinking, the Baseline Profile and
+  store screenshots
 
 ## License
 

@@ -31,3 +31,4 @@ plugins {
 
 rootProject.name = "TxNoise"
 include(":app")
+include(":baselineprofile")

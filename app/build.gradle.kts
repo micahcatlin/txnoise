@@ -2,6 +2,7 @@ plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
+  alias(libs.plugins.baselineprofile)
 }
 
 /** Gradle Managed Device name -> device profile used for screenshot regression tests. */
@@ -25,7 +26,10 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 shrinks, optimizes and obfuscates code; unused resources are then removed.
+            // The mapping file is packaged in the bundle so Play deobfuscates crash reports.
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -118,7 +122,7 @@ dependencies {
   androidTestImplementation(libs.androidx.test.ext.junit)
   androidTestImplementation(libs.androidx.test.runner)
   androidTestImplementation(libs.androidx.test.espresso.core)
-  androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
+  androidTestImplementation(libs.androidx.test.uiautomator)
 
   // Navigation
   implementation(libs.androidx.navigation3.ui)
@@ -130,6 +134,10 @@ dependencies {
 
   // Media Controls (MediaStyle Notification)
   implementation(libs.androidx.media)
+
+  // Installs the baseline profile on devices where Play hasn't (sideloads, older Play Store).
+  implementation(libs.androidx.profileinstaller)
+  "baselineProfile"(project(":baselineprofile"))
 }
 // ---------------------------------------------------------------------------------------
 // Screenshot regression tasks. Usage is documented in design/screenshot_testing.md.
@@ -247,4 +255,14 @@ tasks.register<screenshots.CompareScreenshotsTask>("compareScreenshots") {
     }
     failOnDiff.set(providers.gradleProperty("failOnDiff").map { it.toBoolean() }.orElse(false))
     onlyDevices.set(listOfNotNull(screenshotDevice))
+}
+
+tasks.register<screenshots.StoreScreenshotsTask>("storeScreenshots") {
+    group = "distribution"
+    description = "Exports Google Play store screenshots from the golden images to build/store-screenshots."
+    goldensDir.set(goldens)
+    // Play's 10-inch tablet slot takes the Pixel Tablet; the 7-inch slot is optional.
+    devices.set(mapOf("pixel9ProXlApi36" to "phone", "pixelTabletApi36" to "tablet-10in"))
+    screenshots.set(listOf("03_playing", "06_preset_brown", "09_custom", "11_modulation"))
+    outputDir.set(layout.buildDirectory.dir("store-screenshots"))
 }

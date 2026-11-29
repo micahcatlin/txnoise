@@ -53,7 +53,8 @@ fun OledDisplayView(
             .fillMaxWidth()
             .height(110.dp)
             .semantics(mergeDescendants = true) {
-                contentDescription = statusText
+                // Screen readers (and the baseline profile journey) read the preset too.
+                contentDescription = "PRESET: ${presetName.uppercase()}, $statusText"
             }
     ) {
         val w = size.width

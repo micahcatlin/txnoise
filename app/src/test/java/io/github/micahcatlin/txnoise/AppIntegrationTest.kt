@@ -76,7 +76,7 @@ class AppIntegrationTest {
         // Initially, we expect the UI to show the PLAY and STOP labels and standby state
         composeTestRule.onNodeWithText("PLAY").assertIsDisplayed()
         composeTestRule.onNodeWithText("STOP").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("STATE: STANDBY").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("STATE: STANDBY", substring = true).assertIsDisplayed()
 
         // Toggle the play button
         composeTestRule.onNodeWithText("PLAY").performClick()
@@ -84,21 +84,21 @@ class AppIntegrationTest {
         // Wait for Compose state flows to settle
         composeTestRule.waitUntil(5_000) {
             composeTestRule.mainClock.advanceTimeByFrame()
-            composeTestRule.onAllNodesWithContentDescription("STATE: RUNNING").fetchSemanticsNodes().isNotEmpty()
+            composeTestRule.onAllNodesWithContentDescription("STATE: RUNNING", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
 
         // After click, the UI should display running state
-        composeTestRule.onNodeWithContentDescription("STATE: RUNNING").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("STATE: RUNNING", substring = true).assertIsDisplayed()
         
         // Toggle stop button to turn off
         composeTestRule.onNodeWithText("STOP").performClick()
         
         composeTestRule.waitUntil(5_000) {
             composeTestRule.mainClock.advanceTimeByFrame()
-            composeTestRule.onAllNodesWithContentDescription("STATE: STANDBY").fetchSemanticsNodes().isNotEmpty()
+            composeTestRule.onAllNodesWithContentDescription("STATE: STANDBY", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
         
         // Verify it returned to the initial state
-        composeTestRule.onNodeWithContentDescription("STATE: STANDBY").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("STATE: STANDBY", substring = true).assertIsDisplayed()
     }
 }

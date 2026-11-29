@@ -29,6 +29,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import io.github.micahcatlin.txnoise.audio.Modulation
 import androidx.core.content.ContextCompat
@@ -110,7 +112,9 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalDeterministicUi provides deterministicUi) {
             TxNoiseTheme {
                 Scaffold(
-                    modifier = Modifier.fillMaxSize(),
+                    // Exposes test tags as view resource IDs so UiAutomator (the baseline
+                    // profile generator and startup benchmark) can find controls in release builds.
+                    modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true },
                     containerColor = Color(0xFF0A0A0B)
                 ) { innerPadding ->
                     Box(

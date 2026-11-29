@@ -22,3 +22,6 @@ local.properties
 
 # Screenshot test run archive (design/screenshot_testing.md)
 /.screenshots
+
+# Kotlin compiler daemon state
+.kotlin
