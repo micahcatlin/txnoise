@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TX-NOISE icon candidates</title>
+<style>
+  :root { --bg:#f3f3f5; --card:#fff; --text:#1c1c1f; --muted:#5f6068; --line:#dcdce0; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#141416; --card:#1f1f23; --text:#ececef; --muted:#a3a4ab; --line:#33343a; } }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:24px 16px 48px; background:var(--bg); color:var(--text); font:15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; }
+  h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; }
+  .intro { color: var(--muted); margin: 0 0 24px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px 20px; margin-bottom:16px; }
+  .head { display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; margin-bottom:4px; }
+  .num { font-weight:600; color:#e2600f; }
+  .name { font-weight:600; font-size:17px; }
+  .desc { color:var(--muted); margin:0 0 14px; }
+  .row { display:flex; flex-wrap:wrap; gap:22px; align-items:flex-end; }
+  .cell { display:flex; flex-direction:column; align-items:center; gap:6px; }
+  .cap { font-size:12px; color:var(--muted); }
+  .mask { overflow:hidden; position:relative; flex:none; }
+  .mask svg { position:absolute; }
+  .wall { display:flex; gap:14px; padding:14px 16px; border-radius:12px; }
+  .wall.light { background: linear-gradient(135deg,#dfe7f1,#f5e9df); }
+  .wall.dark { background: linear-gradient(135deg,#1d2433,#2d1f28); }
+  .status { display:flex; align-items:center; gap:10px; background:#101114; color:#fff; border-radius:10px; padding:8px 14px; font-size:13px; }
+  .shade { display:flex; align-items:center; gap:12px; background:#2a2b30; color:#eee; border-radius:12px; padding:10px 14px; font-size:13px; min-width:230px; }
+  .shade .dot { width:36px; height:36px; border-radius:50%; background:#e2600f; display:grid; place-items:center; flex:none; }
+  .shade small { display:block; color:#b6b7be; }
+</style>
+</head>
+<body>
+<main>
+  <h1>TX-NOISE icon candidates</h1>
+  <p class="intro">Each launcher icon is drawn on Android's 108&nbsp;dp adaptive-icon canvas and shown through the circle and squircle masks that launchers apply. The notification glyph is the one-colour icon shown in the status bar and notification shade.</p>
+  <div id="list"></div>
+</main>
+<script>
+const ORANGE = '#ff6a13';
+
+function aluminum(u) {
+  let lines = '';
+  for (let i = 0; i < 54; i++) {
+    const y = (i * 2.03 + (i % 3) * 0.6).toFixed(2);
+    const o = (0.08 + ((i * 37) % 11) / 60).toFixed(2);
+    lines += `<rect x="0" y="${y}" width="108" height="0.5" fill="#fff" opacity="${o}"/>`;
+  }
+  return `<linearGradient id="${u}al" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0f0f2"/><stop offset="1" stop-color="#aeb0b7"/></linearGradient>` +
+    `</defs><rect width="108" height="108" fill="url(#${u}al)"/>${lines}`;
+}
+function anodized(u) {
+  return `<linearGradient id="${u}an" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c2d33"/><stop offset="1" stop-color="#0f1013"/></linearGradient>` +
+    `</defs><rect width="108" height="108" fill="url(#${u}an)"/>`;
+}
+const capGrad = u => `<linearGradient id="${u}cap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fdfdfe"/><stop offset=".45" stop-color="#d5d7dc"/><stop offset=".55" stop-color="#b6b8bf"/><stop offset="1" stop-color="#e8e9ec"/></linearGradient>`;
+
+const icons = [
+  {
+    name: 'Channel fader',
+    desc: 'One silver fader cap with a knurled grip and an orange centre line, on brushed aluminium with dB ticks.',
+    art: u => {
+      let ticks = '';
+      for (let y = 30; y <= 78; y += 6) {
+        const long = y === 54;
+        ticks += `<rect x="${long ? 31 : 36}" y="${y - 0.5}" width="${long ? 12 : 7}" height="1" fill="#6d6f76"/>`;
+        ticks += `<rect x="65" y="${y - 0.5}" width="${long ? 12 : 7}" height="1" fill="#6d6f76"/>`;
+      }
+      let knurl = '';
+      for (const y of [47.5, 50, 58, 60.5]) knurl += `<rect x="38" y="${y}" width="32" height="0.7" fill="#8f9198"/>`;
+      return `<svg viewBox="0 0 108 108"><defs>${capGrad(u)}
+        <linearGradient id="${u}slot" x1="0" x2="1"><stop offset="0" stop-color="#060607"/><stop offset=".5" stop-color="#2b2c31"/><stop offset="1" stop-color="#060607"/></linearGradient>
+        ${aluminum(u)}${ticks}
+        <rect x="50" y="25" width="8" height="58" rx="4" fill="url(#${u}slot)"/>
+        <rect x="51" y="81.6" width="6" height="0.9" rx=".45" fill="#fff" opacity=".7"/>
+        <rect x="35" y="45.5" width="38" height="20" rx="3" fill="#000" opacity=".28"/>
+        <rect x="35" y="43.5" width="38" height="20" rx="3" fill="url(#${u}cap)" stroke="#8d8f96" stroke-width=".5"/>
+        ${knurl}<rect x="38" y="52.6" width="32" height="1.8" rx=".9" fill="${ORANGE}"/></svg>`;
+    },
+    glyph: `<rect x="11" y="2" width="2" height="6" rx="1"/><rect x="11" y="16" width="2" height="6" rx="1"/><rect x="5.5" y="9" width="13" height="6" rx="1.5"/>`,
+  },
+  {
+    name: 'Rotary knob',
+    desc: 'A knurled aluminium knob with an orange pointer over a dark anodised panel, with a 270° tick scale.',
+    art: u => {
+      let ticks = '', knurl = '';
+      for (let i = 0; i <= 10; i++) {
+        const a = (135 + i * 27) * Math.PI / 180;
+        const r1 = 29, r2 = i % 5 === 0 ? 34 : 32.5;
+        ticks += `<line x1="${(54 + r1 * Math.cos(a)).toFixed(2)}" y1="${(54 + r1 * Math.sin(a)).toFixed(2)}" x2="${(54 + r2 * Math.cos(a)).toFixed(2)}" y2="${(54 + r2 * Math.sin(a)).toFixed(2)}" stroke="${i <= 6 ? ORANGE : '#80828a'}" stroke-width="1.6" stroke-linecap="round"/>`;
+      }
+      for (let i = 0; i < 56; i++) {
+        const a = i / 56 * 2 * Math.PI;
+        knurl += `<line x1="${(54 + 22.2 * Math.cos(a)).toFixed(2)}" y1="${(54 + 22.2 * Math.sin(a)).toFixed(2)}" x2="${(54 + 25 * Math.cos(a)).toFixed(2)}" y2="${(54 + 25 * Math.sin(a)).toFixed(2)}" stroke="#000" stroke-opacity=".55" stroke-width=".8"/>`;
+      }
+      const p = (r, deg) => [(54 + r * Math.cos(deg * Math.PI / 180)).toFixed(2), (54 + r * Math.sin(deg * Math.PI / 180)).toFixed(2)];
+      const [ax, ay] = p(6, 297), [bx, by] = p(15.5, 297);
+      return `<svg viewBox="0 0 108 108"><defs>
+        <linearGradient id="${u}skirt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#55575e"/><stop offset="1" stop-color="#16171a"/></linearGradient>
+        <linearGradient id="${u}top" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fafafb"/><stop offset="1" stop-color="#9fa1a8"/></linearGradient>
+        <linearGradient id="${u}dish" x1="1" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#f2f2f4"/><stop offset="1" stop-color="#c3c5ca"/></linearGradient>
+        ${anodized(u)}${ticks}
+        <circle cx="54" cy="56.5" r="25.5" fill="#000" opacity=".45"/>
+        <circle cx="54" cy="54" r="25" fill="url(#${u}skirt)"/>${knurl}
+        <circle cx="54" cy="54" r="19" fill="url(#${u}top)"/>
+        <circle cx="54" cy="54" r="15.5" fill="url(#${u}dish)"/>
+        <line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="${ORANGE}" stroke-width="3.2" stroke-linecap="round"/></svg>`;
+    },
+    glyph: `<circle cx="12" cy="12" r="6.5" fill="none" stroke="#fff" stroke-width="2"/><line x1="12" y1="12" x2="15" y2="7.2" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="4.2" cy="19.8" r="1.1"/><circle cx="1.8" cy="12" r="1.1"/><circle cx="4.2" cy="4.2" r="1.1"/><circle cx="12" cy="1.8" r="1.1"/><circle cx="19.8" cy="4.2" r="1.1"/><circle cx="22.2" cy="12" r="1.1"/><circle cx="19.8" cy="19.8" r="1.1"/>`,
+  },
+  {
+    name: 'OLED noise trace',
+    desc: 'A small black OLED window showing a pixelated noise waveform, set into aluminium with an orange status LED.',
+    art: u => {
+      let px = '';
+      let seed = 7;
+      const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      let prev = 54;
+      for (let x = 31; x <= 75; x += 2) {
+        const env = 1 - Math.abs(x - 53) / 30;
+        const y = Math.round((54 + (rnd() - 0.5) * 24 * env) / 2) * 2;
+        const lo = Math.min(prev, y), hi = Math.max(prev, y);
+        for (let yy = lo; yy <= hi; yy += 2) px += `<rect x="${x}" y="${yy - 1}" width="1.6" height="1.6" fill="#d6ecff"/>`;
+        prev = y;
+      }
+      let grid = '';
+      for (let x = 33; x <= 75; x += 6) for (let y = 41; y <= 67; y += 6) grid += `<rect x="${x}" y="${y}" width=".6" height=".6" fill="#3a4a5a"/>`;
+      return `<svg viewBox="0 0 108 108"><defs>
+        <linearGradient id="${u}bez" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0c0c0e"/><stop offset="1" stop-color="#34353b"/></linearGradient>
+        ${aluminum(u)}
+        <rect x="24" y="32" width="60" height="44" rx="8" fill="url(#${u}bez)"/>
+        <rect x="24.5" y="75.2" width="59" height=".8" rx=".4" fill="#fff" opacity=".6"/>
+        <rect x="28.5" y="36.5" width="51" height="35" rx="3.5" fill="#020304"/>
+        ${grid}${px}
+        <circle cx="54" cy="83" r="4.2" fill="${ORANGE}" opacity=".28"/>
+        <circle cx="54" cy="83" r="2.2" fill="${ORANGE}"/></svg>`;
+    },
+    glyph: `<rect x="2.5" y="5" width="19" height="14" rx="2.5" fill="none" stroke="#fff" stroke-width="1.8"/><polyline points="5.5,12 7,12 8.2,9 9.6,15 11,7.8 12.6,16.2 14,9.6 15.4,14 16.6,11 18.5,12" fill="none" stroke="#fff" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>`,
+  },
+  {
+    name: 'Orange transport button',
+    desc: 'The console\'s round orange silicone button, glowing in a recessed ring, with a white noise waveform printed on it.',
+    art: u => `<svg viewBox="0 0 108 108"><defs>
+        <linearGradient id="${u}well" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d0d0f"/><stop offset="1" stop-color="#5a5c62"/></linearGradient>
+        <radialGradient id="${u}btn" cx=".38" cy=".32" r=".8"><stop offset="0" stop-color="#ffb684"/><stop offset=".5" stop-color="#ff6a13"/><stop offset="1" stop-color="#b33c00"/></radialGradient>
+        ${aluminum(u)}
+        <circle cx="54" cy="54" r="30" fill="url(#${u}well)"/>
+        <circle cx="54" cy="54" r="27.5" fill="${ORANGE}" opacity=".38"/>
+        <circle cx="54" cy="55.5" r="24" fill="#5a1d00" opacity=".55"/>
+        <circle cx="54" cy="54" r="24" fill="url(#${u}btn)"/>
+        <ellipse cx="47" cy="42" rx="11" ry="6" fill="#fff" opacity=".22"/>
+        <polyline points="39,55 43,55 45.5,47.5 48.5,62 51.5,44.5 54.5,64.5 57.5,48.5 60.5,59 62.5,55 69,55" fill="none" stroke="#fff" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round"/></svg>`,
+    glyph: `<circle cx="12" cy="12" r="9.5" fill="none" stroke="#fff" stroke-width="2"/><polyline points="5.8,12.4 7.8,12.4 9,8.6 10.6,15.8 12,7.6 13.6,16.6 15,9.6 16.2,13.4 17,12.4 18.2,12.4" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>`,
+  },
+  {
+    name: 'Seven-band EQ',
+    desc: 'The app\'s seven fader slots with silver caps set to a falling, pink-noise-like curve, on a dark anodised panel.',
+    art: u => {
+      const ys = [43, 46.5, 50, 54, 57.5, 61, 64.5];
+      let s = '';
+      ys.forEach((cy, i) => {
+        const c = 28.5 + i * 8.5;
+        s += `<rect x="${c - 1.6}" y="34" width="3.2" height="40" rx="1.6" fill="#030304"/>`;
+        s += `<rect x="${c - 1.2}" y="73" width="2.4" height=".6" fill="#fff" opacity=".35"/>`;
+        s += `<rect x="${c - 3.7}" y="${cy - 2.2}" width="7.4" height="6.4" rx="1.1" fill="#000" opacity=".4"/>`;
+        s += `<rect x="${c - 3.7}" y="${cy - 3.2}" width="7.4" height="6.4" rx="1.1" fill="url(#${u}cap)"/>`;
+        s += `<rect x="${c - 3}" y="${cy - 0.5}" width="6" height="1" fill="${ORANGE}"/>`;
+      });
+      return `<svg viewBox="0 0 108 108"><defs>${capGrad(u)}${anodized(u)}
+        <rect x="22" y="53.6" width="64" height=".8" fill="#55575e"/>${s}</svg>`;
+    },
+    glyph: (() => {
+      const ys = [6, 8, 10, 12, 14, 16, 18];
+      return ys.map((y, i) => {
+        const x = 3 + i * 3;
+        return `<rect x="${x - 0.35}" y="3" width=".7" height="18" rx=".35" opacity=".35"/><rect x="${x - 1.2}" y="${y - 2}" width="2.4" height="4" rx=".7"/>`;
+      }).join('');
+    })(),
+  },
+];
+
+let uid = 0;
+function masked(icon, size, radius) {
+  const u = 'i' + (uid++) + '_';
+  const full = size * 108 / 72, off = -(full - size) / 2;
+  const svg = icon.art(u).replace('<svg ', `<svg width="${full}" height="${full}" style="left:${off}px;top:${off}px" `);
+  return `<div class="mask" style="width:${size}px;height:${size}px;border-radius:${radius}">${svg}</div>`;
+}
+const glyph = (icon, size) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="#fff">${icon.glyph}</svg>`;
+
+document.getElementById('list').innerHTML = icons.map((ic, i) => `
+  <section class="card">
+    <div class="head"><span class="num">${i + 1}</span><span class="name">${ic.name}</span></div>
+    <p class="desc">${ic.desc}</p>
+    <div class="row">
+      <div class="cell">${masked(ic, 132, '50%')}<span class="cap">Circle mask</span></div>
+      <div class="cell">${masked(ic, 132, '30%')}<span class="cap">Squircle mask</span></div>
+      <div class="cell"><div class="wall light">${masked(ic, 52, '50%')}${masked(ic, 52, '30%')}</div><div class="wall dark">${masked(ic, 52, '50%')}${masked(ic, 52, '30%')}</div><span class="cap">Home screen size</span></div>
+      <div class="cell"><div class="status"><span>12:00</span>${glyph(ic, 18)}${glyph(ic, 18)}</div>
+        <div class="shade"><div class="dot">${glyph(ic, 20)}</div><div>TX-NOISE<small>Color Preset: PINK</small></div></div>
+        <span class="cap">Notification glyph</span></div>
+    </div>
+  </section>`).join('');
+</script>
+</body>
+</html>

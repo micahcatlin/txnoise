@@ -90,7 +90,7 @@ class NotificationHelper(
 
         // Create standard Media Notification
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_media_play) // Standard system icon to avoid drawable resource issues
+            .setSmallIcon(R.drawable.ic_stat_txnoise)
             .setContentTitle("TX-Noise Mixer")
             .setContentText("Color Preset: ${presetName.uppercase()}")
             .setSubText("Environmental Masking")
